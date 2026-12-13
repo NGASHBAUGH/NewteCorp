@@ -20,7 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SCHEMA_VERSION = 3
@@ -305,6 +305,15 @@ class Store:
                      display_name = excluded.display_name, looked_up_at = excluded.looked_up_at""",
                 (self.geocode_key(name, city), lat, lng, display_name, utc_now()),
             )
+
+    def prune_cache(self, older_than_days: float = 0) -> int:
+        """Drop cached HTTP responses (older than N days; 0 = all) and compact the file.
+        Run before committing the database so the repo doesn't fill with page copies."""
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=older_than_days)).isoformat(timespec="seconds")
+        with self.db:
+            n = self.db.execute("DELETE FROM raw_pages WHERE fetched_at <= ?", (cutoff,)).rowcount
+        self.db.execute("VACUUM")
+        return n
 
     # ---------- Reporting ----------
     def summary(self) -> dict:

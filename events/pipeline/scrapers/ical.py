@@ -307,6 +307,7 @@ def expand(start: datetime, rrule: str, until_tz: tzinfo, window_start: datetime
 STATE_RE = re.compile(r"^([A-Z]{2})(?:\s+\d{5}(?:-\d{4})?)?$")
 CITY_STATE_ZIP_RE = re.compile(r"^(.+?)\s+([A-Z]{2})\s+\d{5}(?:-\d{4})?$")
 COUNTRY = {"usa", "us", "united states", "united states of america"}
+PLACEHOLDER_LOCATIONS = {"tba", "tbd", "to be announced", "to be determined", "see description", "various", "n/a"}
 
 
 def split_location(loc: str) -> dict:
@@ -330,7 +331,21 @@ def split_location(loc: str) -> dict:
             return {"name": parts[0] if has_name else "",
                     "address": ", ".join(parts[1:] if has_name else parts),
                     "city": f"{m.group(1)}, {m.group(2)}"}
-    return {"name": parts[0], "address": ", ".join(parts[1:]), "city": ", ".join(parts[1:])}
+    # No state: "Venue, 12615 Charles Drive, Grass Valley" -> the part after the street is the city
+    street = next((i for i, p in enumerate(parts) if p[:1].isdigit()), None)
+    if street is not None and street + 1 < len(parts):
+        return {"name": ", ".join(parts[:street]), "address": ", ".join(parts[street:]),
+                "city": parts[street + 1]}
+    return {"name": parts[0], "address": ", ".join(parts[1:]), "city": ""}
+
+
+def clean_text(s: str, keep_breaks: bool = False) -> str:
+    """Titles and locations sometimes carry HTML (<br>, &amp;). Line breaks become ', ' when kept."""
+    s = re.sub(r"<br\s*/?>|</p>|</div>", "\n" if keep_breaks else " ", s, flags=re.I)
+    s = html.unescape(re.sub(r"<[^>]+>", "", s))
+    if keep_breaks:
+        s = ", ".join(p.strip(" ,") for p in s.split("\n") if p.strip(" ,"))
+    return re.sub(r"[ \t]+", " ", s).strip()
 
 
 def clean_description(s: str) -> str:
@@ -370,10 +385,12 @@ def events_from_ics(text: str, *, window_start: datetime, window_end: datetime, 
         end = start + duration if duration else None
         if _utc(end or start) < _utc(window_start) or _utc(start) > _utc(window_end):
             return
-        title = ve.text("SUMMARY").strip()
+        title = clean_text(ve.text("SUMMARY"))
         if not title:
             return
-        location = ve.text("LOCATION")
+        location = clean_text(ve.text("LOCATION"), keep_breaks=True)
+        if location.strip(" .").lower() in PLACEHOLDER_LOCATIONS:
+            location = ""
         description = clean_description(ve.text("DESCRIPTION"))
         haystack = f"{title} {description} {location} {ve.text('CATEGORIES')}".lower()
         if include and not any(k in haystack for k in include):
@@ -399,7 +416,7 @@ def events_from_ics(text: str, *, window_start: datetime, window_end: datetime, 
             end -= timedelta(minutes=1)        # DTEND is exclusive; the page wants the last day
         category = feed.get("category")
         if not category and categories:
-            category = classify(haystack, categories)
+            category = classify(title, categories, f"{description} {ve.text('CATEGORIES')}")
 
         out.append({
             "title": title,

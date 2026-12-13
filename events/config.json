@@ -14,49 +14,111 @@
       "label": "Zouk",
       "icon": "💃",
       "color": "#C8892A",
-      "keywords": ["zouk", "brazilian zouk", "lambazouk"]
+      "keywords": [
+        "zouk",
+        "brazilian zouk",
+        "lambazouk"
+      ]
     },
     {
       "id": "line-dancing",
       "label": "Line Dancing",
       "icon": "🤠",
       "color": "#8A5A2B",
-      "keywords": ["line dance", "line dancing", "country dance", "two-step", "two step", "honky tonk"]
+      "keywords": [
+        "line dance",
+        "line dancing",
+        "line dancers",
+        "two-step",
+        "two step",
+        "honky tonk"
+      ]
     },
     {
       "id": "dance",
       "label": "Other Dance",
       "icon": "🕺",
       "color": "#B0506A",
-      "keywords": ["salsa", "bachata", "kizomba", "swing", "west coast swing", "lindy", "tango", "ballroom", "contra", "social dance", "dance party"]
+      "keywords": [
+        "salsa",
+        "bachata",
+        "kizomba",
+        "swing",
+        "west coast swing",
+        "lindy",
+        "lindy hop",
+        "blues dance",
+        "tango",
+        "ballroom",
+        "contra",
+        "contra dance",
+        "english country dance",
+        "folk dance",
+        "ecstatic dance",
+        "social dance",
+        "dance party",
+        "dance night"
+      ]
     },
     {
       "id": "concert",
       "label": "Concerts",
       "icon": "🎸",
       "color": "#4A6A30",
-      "keywords": ["concert", "live music", "tour", "in concert", "band", "symphony", "orchestra"]
+      "keywords": [
+        "concert",
+        "live music",
+        "in concert",
+        "live band",
+        "symphony",
+        "orchestra",
+        "jazz",
+        "blues",
+        "bluegrass",
+        "quartet",
+        "tribute band"
+      ]
     },
     {
       "id": "trivia",
       "label": "Trivia",
       "icon": "🧠",
       "color": "#3F6A8A",
-      "keywords": ["trivia", "quiz night", "pub quiz", "geeks who drink"]
+      "keywords": [
+        "trivia",
+        "quiz",
+        "quiz night",
+        "pub quiz",
+        "geeks who drink"
+      ]
     },
     {
       "id": "festival",
       "label": "Festivals",
       "icon": "🎪",
       "color": "#7A4A8A",
-      "keywords": ["festival", "fest", "fair", "street faire"]
+      "keywords": [
+        "festival",
+        "fest",
+        "fair",
+        "street faire"
+      ]
     },
     {
       "id": "other",
       "label": "Other",
       "icon": "✨",
       "color": "#7A6858",
-      "keywords": []
+      "keywords": [
+        "karaoke",
+        "snowshoe",
+        "hike",
+        "workshop",
+        "class",
+        "market",
+        "fundraiser",
+        "meeting"
+      ]
     }
   ]
 }

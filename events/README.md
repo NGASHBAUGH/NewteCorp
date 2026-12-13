@@ -27,7 +27,7 @@ scrapers (todo) ───┘   normalize · classify   └─> data/events.json 
 | `config.json` | Home location, radius, time horizon, and categories (label, color, icon, classifier keywords). The page and the pipeline both read it. |
 | `data/manual.json` | Events you add by hand. The ones marked `"sample": true` are placeholders. Delete them once real data arrives. |
 | `data/sources.json` | The sources to scrape. Each one names a scraper module and has an `enabled` flag. |
-| `data/events.db` | **Generated.** The SQLite database the pipeline uses to remember things between runs. Not committed to git. Delete it to start fresh. |
+| `data/events.db` | **Generated.** The SQLite database the pipeline uses to remember things between runs. Committed to git, because the scheduled job needs that history. Delete it to start fresh. |
 | `data/events.json` | **Generated.** Exported from the database. Don't edit it by hand. |
 | `pipeline/model.py` | Event schema, normalization, keyword classifier, haversine distance. |
 | `pipeline/store.py` | SQLite schema and queries: upserts, cancelled-event detection, page and geocode caches. |
@@ -44,7 +44,30 @@ python -m pipeline export          # re-export events.json from the DB only (no 
 python -m pipeline stats           # row counts and each source's latest run
 python -m pipeline sql "SELECT category, COUNT(*) FROM events GROUP BY category"
 python -m pipeline sql             # interactive SQL prompt (.tables, .schema, .quit)
+python -m pipeline discover URL... # find event feeds behind web pages, suggest sources.json entries
+python -m pipeline prune           # drop cached pages and compact the DB (the scheduled job runs this before committing)
 ```
+
+## Sources
+
+The current sources and why each one is there are listed in `data/sources.json` (see each entry's `notes`):
+
+| Source | Scraper | What it covers |
+|---|---|---|
+| GoNevadaCounty community calendar | `ical` (Trumba) | The county calendar. It's split into four Trumba "views" that each hold different events (trivia, contra and Gold Vibe events are only in some), so all four are listed. Identical events merge automatically. |
+| Sierra Thread | `squarespace` | Regional listings. It listed the Gold Vibe line dancing through Jan 2026, and has nothing upcoming as of Dec 2026. |
+| SYRCL | `ical` (Sugar Calendar) | River conservation events, filtered to the ones held at Gold Vibe. |
+| CDSS | `ical` (The Events Calendar) | The 3rd Saturdays contra dance in Grass Valley. |
+
+**Duplicates:** listings of the same event are merged at export when they have the same venue, the same start time and matching titles. This covers calendars that list one show twice, and two feeds titling the same dance differently. The page's event shows the first source's details. The other titles are kept in `alsoListedAs`.
+
+## Finding new sources
+
+`python -m pipeline discover <url>` fetches a venue's or organizer's page and looks for every common feed type: `.ics` and webcal links, Google Calendar embeds, Trumba, The Events Calendar and Sugar Calendar (WordPress), and Squarespace event pages. It checks that each candidate returns events, then prints a ready-to-paste `sources.json` entry. Some sites have no feed. Gold Vibe's own site and The Center for the Arts are examples. For those, check whether a community calendar already carries their events. Both of those are in the county calendar.
+
+## Schedule
+
+`.github/workflows/events.yml` runs every other Monday, at 14:00 UTC on even ISO weeks. It runs the tests, scrapes, exports, empties the page cache, and commits `events.json` and `events.db` back to the repo. To refresh now, use **Actions → Refresh events → Run workflow** on GitHub.
 
 ## The database
 

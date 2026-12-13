@@ -5,6 +5,8 @@
     python -m pipeline sql "SELECT ..."   run SQL against data/events.db and print the results
     python -m pipeline sql           open an interactive SQL prompt
     python -m pipeline stats         show row counts and the latest run per source
+    python -m pipeline discover URL...   find event feeds behind web pages and suggest sources.json entries
+    python -m pipeline prune [--cache-days N]   drop cached pages (default: all) and compact the database
 
 Run steps: fetch each enabled source, normalize, keep events within
 collectRadiusMiles (or with an unknown distance), upsert into SQLite, then export
@@ -19,7 +21,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .model import normalize
+from .model import merge_same_slot, normalize
 from .scrapers import SCRAPERS
 from .store import Store, dumps, row_to_event
 
@@ -88,10 +90,15 @@ def export(store: Store, config: dict) -> None:
     horizon = now + timedelta(days=round(30.44 * config["horizonMonths"]))
     rows = store.export_rows(now.isoformat(timespec="seconds"), horizon.isoformat(timespec="seconds"))
     events = [row_to_event(r) for r in rows]
+    merged = len(events)
+    events = merge_same_slot(events)
+    merged -= len(events)
     out = {"generatedAt": now.isoformat(timespec="seconds"), "count": len(events), "events": events}
     (DATA / "events.json").write_text(dumps(out), encoding="utf-8", newline="\n")
     missing = sum(e["status"] == "missing" for e in events)
-    print(f"Exported {len(events)} events to data/events.json" + (f" ({missing} possibly cancelled)" if missing else ""))
+    notes = [f"{merged} duplicate listings merged"] if merged else []
+    notes += [f"{missing} possibly cancelled"] if missing else []
+    print(f"Exported {len(events)} events to data/events.json" + (f" ({', '.join(notes)})" if notes else ""))
 
 
 # ---------- sql / stats ----------
@@ -167,12 +174,23 @@ def main(argv: list[str] | None = None) -> int:
     p_sql = sub.add_parser("sql", help="run SQL, or open a prompt if no query is given")
     p_sql.add_argument("query", nargs="?")
     sub.add_parser("stats", help="row counts and latest run per source")
+    p_prune = sub.add_parser("prune", help="drop cached pages and compact the database")
+    p_prune.add_argument("--cache-days", type=float, default=0, help="keep pages newer than this (default 0 = drop all)")
+    p_disc = sub.add_parser("discover", help="find event feeds behind web pages")
+    p_disc.add_argument("urls", nargs="+")
     args = parser.parse_args(argv)
+
+    if args.cmd == "discover":
+        from .discover import discover
+        return discover(args.urls)
 
     config = load_json(ROOT / "config.json")
     with Store(args.db) as store:
         if args.cmd == "sql":
             return run_sql(store, args.query)
+        if args.cmd == "prune":
+            print(f"Dropped {store.prune_cache(args.cache_days)} cached pages")
+            return 0
         if args.cmd == "stats":
             stats(store)
             return 0

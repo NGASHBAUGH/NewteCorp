@@ -865,3 +865,8 @@ h3 { font-size: clamp(1rem, 2vw, 1.3rem); }
   flex-shrink: 0;
   border-top: 1px solid rgba(200,137,42,0.1);
 }
+
+.game-hint a {
+  color: #FFB347;
+  font-weight: 600;
+}

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0d1b2a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Frontier">
+<meta name="description" content="Frontier Realms — a turn-based strategy game for your phone. Explore, expand, research and conquer.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<title>Frontier Realms</title>
+</head>
+<body>
+<canvas id="map"></canvas>
+
+<header id="topbar">
+  <span id="tribe" class="chip tribe"></span>
+  <span id="gold" class="chip"></span>
+  <span id="turn" class="chip"></span>
+  <span class="spacer"></span>
+  <button id="btn-tech" class="chip icon" aria-label="Technology">🔬</button>
+  <button id="btn-menu" class="chip icon" aria-label="Menu">☰</button>
+</header>
+
+<div id="toasts"></div>
+<div id="banner" class="hidden"></div>
+
+<div id="dock">
+  <section id="panel" class="hidden"></section>
+  <div id="bar">
+    <span id="hint"></span>
+    <button id="btn-end">End Turn</button>
+  </div>
+</div>
+
+<div id="modal" class="hidden"><div class="sheet" id="modal-body"></div></div>
+
+<div id="start" class="hidden">
+  <div class="start-card">
+    <div class="logo">🦬</div>
+    <h1>Frontier Realms</h1>
+    <p class="muted">Explore. Expand. Research. Conquer.</p>
+    <button id="btn-continue" class="btn primary hidden">Continue Game</button>
+    <div class="opt"><label>Map size</label><div class="seg">
+      <button data-opt="size" data-val="small">Small</button><button data-opt="size" data-val="medium" class="on">Medium</button><button data-opt="size" data-val="large">Large</button></div></div>
+    <div class="opt"><label>Rival tribes</label><div class="seg">
+      <button data-opt="opponents" data-val="1">1</button><button data-opt="opponents" data-val="2" class="on">2</button><button data-opt="opponents" data-val="3">3</button></div></div>
+    <div class="opt"><label>Difficulty</label><div class="seg">
+      <button data-opt="difficulty" data-val="easy">Easy</button><button data-opt="difficulty" data-val="normal" class="on">Normal</button><button data-opt="difficulty" data-val="hard">Hard</button></div></div>
+    <div class="opt"><label>Map seed <small>(optional)</small></label><input id="seed" type="text" inputmode="text" placeholder="Random" maxlength="32" autocomplete="off"></div>
+    <button id="btn-new" class="btn primary">New Game</button>
+    <button id="btn-help-start" class="btn ghost">How to Play</button>
+  </div>
+</div>
+
+<script src="js/core.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/view.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

@@ -8,10 +8,12 @@ To add a source:
 from .base import Scraper
 from .ical import ICalScraper
 from .manual import ManualScraper
+from .squarespace import SquarespaceScraper
 
 SCRAPERS: dict[str, type[Scraper]] = {
     "manual": ManualScraper,
     "ical": ICalScraper,
+    "squarespace": SquarespaceScraper,
     # "eventbrite": EventbriteScraper,
     # "meetup": MeetupScraper,
     # "concerts": ConcertScraper,

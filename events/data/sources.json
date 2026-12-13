@@ -1,11 +1,100 @@
 {
-  "_comment": "Places to pull events from. Each entry names a scraper module in pipeline/scrapers/. Set \"enabled\": true once that scraper is written. Set \"authoritative\": true only for complete sources (like manual.json): anything they stop listing is deleted. For other sources it is flagged as possibly cancelled. The URLs are starting points and have not been checked.",
+  "_comment": "Places to pull events from, in priority order: when two sources list the same event, the first one's details win. One entry per feed. Find new feeds with `python -m pipeline discover <url>`. Optional per-source filters: category, venue, include, exclude (see pipeline/scrapers/ical.py). \"authoritative\": true only for complete lists like manual.json: anything they stop listing is deleted instead of flagged.",
   "sources": [
-    { "id": "manual",        "scraper": "manual",     "enabled": true,  "authoritative": true, "notes": "Hand-entered events from data/manual.json" },
-    { "id": "ical-example",  "scraper": "ical",       "enabled": false, "url": "", "category": null, "venue": null, "include": [], "exclude": [], "notes": "Template: copy once per .ics feed (venue, studio, Google Calendar 'public address in iCal format') with a unique id. Options are documented in pipeline/scrapers/ical.py." },
-    { "id": "eventbrite",    "scraper": "eventbrite", "enabled": false, "queries": ["zouk", "line dancing", "trivia", "salsa", "bachata", "west coast swing"], "notes": "Search around Grass Valley / Sacramento / Reno" },
-    { "id": "meetup",        "scraper": "meetup",     "enabled": false, "queries": ["zouk", "line dancing", "trivia"], "notes": "Dance and trivia groups often post here" },
-    { "id": "bandsintown",   "scraper": "concerts",   "enabled": false, "notes": "Concert listings. Consider a list of favorite artists." },
-    { "id": "local-venues",  "scraper": "venues",     "enabled": false, "venues": [], "notes": "Local venue calendar pages (Grass Valley, Nevada City, Auburn, Sacramento, Reno, Truckee)" }
+    {
+      "id": "manual",
+      "scraper": "manual",
+      "enabled": true,
+      "authoritative": true,
+      "notes": "Hand-entered events from data/manual.json"
+    },
+    {
+      "id": "ical-explore-nevada-county",
+      "scraper": "ical",
+      "enabled": true,
+      "url": "https://www.trumba.com/calendars/explore-nevada-county.ics?events=1000",
+      "notes": "GoNevadaCounty.com community calendar (Trumba). Each Trumba 'view' below holds different events, so all are listed; identical ones merge."
+    },
+    {
+      "id": "ical-trumba-nevadacountygold",
+      "scraper": "ical",
+      "enabled": true,
+      "url": "https://www.trumba.com/calendars/nevadacountygold.ics?events=1000",
+      "notes": "Nevada County Gold view: has trivia nights, contra dance, Gold Vibe events missing from the main view."
+    },
+    {
+      "id": "ical-trumba-knco",
+      "scraper": "ical",
+      "enabled": true,
+      "url": "https://www.trumba.com/calendars/knco.ics?events=1000",
+      "notes": "KNCO radio view of the county calendar."
+    },
+    {
+      "id": "ical-trumba-gvda",
+      "scraper": "ical",
+      "enabled": true,
+      "url": "https://www.trumba.com/calendars/gvda.ics?events=1000",
+      "notes": "Grass Valley Downtown Association view: live music downtown, runs furthest ahead."
+    },
+    {
+      "id": "squarespace-sierrathread",
+      "scraper": "squarespace",
+      "enabled": true,
+      "url": "https://www.sierrathread.com/events",
+      "notes": "Sierra Thread regional listings. Listed Gold Vibe line dancing (1st/3rd Saturdays) through Jan 2026; nothing upcoming as of Dec 2026."
+    },
+    {
+      "id": "ical-yubariver",
+      "scraper": "ical",
+      "enabled": true,
+      "url": "https://yubariver.org/events/ics/",
+      "include": [
+        "gold vibe"
+      ],
+      "notes": "SYRCL (river conservation) calendar, filtered to events at Gold Vibe Kombuchary. Its LOCATION is often TBA, so the venue defaults to Gold Vibe.",
+      "venue": {
+        "name": "Gold Vibe Kombuchary",
+        "address": "12615 Charles Dr, Grass Valley, CA 95945",
+        "city": "Grass Valley, CA"
+      }
+    },
+    {
+      "id": "ical-cdss-nevada-county",
+      "scraper": "ical",
+      "enabled": true,
+      "url": "https://cdss.org/organizer/contra-dance-nevada-county/?ical=1",
+      "category": "dance",
+      "venue": {
+        "name": "Grass Valley Elks Lodge",
+        "address": "109 S School St, Grass Valley, CA",
+        "city": "Grass Valley, CA"
+      },
+      "notes": "3rd Saturdays contra dance at the Elks Lodge. Also in the county feed under another title; the export merges them by venue + start time."
+    },
+    {
+      "id": "ical-example",
+      "scraper": "ical",
+      "enabled": false,
+      "url": "",
+      "notes": "Template: copy once per .ics feed with a unique id."
+    },
+    {
+      "id": "eventbrite",
+      "scraper": "eventbrite",
+      "enabled": false,
+      "notes": "Not built. Eventbrite's API needs a key; event pages carry JSON-LD."
+    },
+    {
+      "id": "meetup",
+      "scraper": "meetup",
+      "enabled": false,
+      "notes": "Not built. Meetup's API needs OAuth / Pro."
+    },
+    {
+      "id": "bandsintown",
+      "scraper": "concerts",
+      "enabled": false,
+      "notes": "Not built. Needs an app id and a list of favorite artists."
+    }
   ]
 }

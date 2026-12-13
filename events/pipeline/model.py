@@ -48,12 +48,17 @@ def parse_dt(value: str | None) -> datetime | None:
     return dt
 
 
-def classify(text: str, categories: list[dict]) -> str:
-    """Pick the first category whose keywords appear in the text, else 'other'."""
-    lowered = text.lower()
-    for cat in categories:
-        for kw in cat.get("keywords", []):
-            if re.search(r"\b" + re.escape(kw.lower()) + r"\b", lowered):
+def _matches(text: str, cat: dict) -> bool:
+    return any(re.search(r"\b" + re.escape(kw.lower()) + r"\b", text) for kw in cat.get("keywords", []))
+
+
+def classify(title: str, categories: list[dict], details: str = "") -> str:
+    """Pick a category from keywords. The title is checked first, then the details,
+    so "Snowshoe Tour ... with live music on the deck" doesn't outrank its own title.
+    Within each pass, categories are tried in config order. No match -> 'other'."""
+    for text in (title.lower(), details.lower()):
+        for cat in categories:
+            if _matches(text, cat):
                 return cat["id"]
     return "other"
 
@@ -90,7 +95,7 @@ def normalize(raw: dict, source_id: str, config: dict) -> dict:
 
     category = raw.get("category")
     if category not in valid_ids:
-        category = classify(f"{title} {raw.get('description', '')}", categories)
+        category = classify(title, categories, raw.get("description", ""))
 
     home = config["home"]
     distance = None
@@ -115,3 +120,62 @@ def normalize(raw: dict, source_id: str, config: dict) -> dict:
         "sourceModified": raw.get("sourceModified"),
     }
 
+
+
+def _venue_key(name: str) -> str:
+    name = re.sub(r"^the\s+", "", (name or "").lower().strip())
+    return re.sub(r"[^a-z0-9]+", "", name)
+
+
+_STOP = {"the", "a", "an", "and", "at", "in", "of", "with", "for", "on", "w", "ft", "feat", "presented", "by"}
+
+
+def _tokens(title: str) -> list[str]:
+    return [t for t in re.findall(r"[a-z0-9]+", title.lower()) if t not in _STOP]
+
+
+def same_event_title(a: str, b: str) -> bool:
+    """Do two titles at the same venue and time name the same event?
+    Yes if one title's words are a subset of the other's ("Donation Day Parade" /
+    "143rd Donation Day Parade"), or if they're broadly similar and start with the same
+    word ("Count Basie Orchestra - Grass Valley" / "Count Basie Orchestra at The Center").
+    "Full Moon Snowshoe Tour" vs "Sunset Snowshoe Tour" are different tours, so they aren't merged."""
+    from difflib import SequenceMatcher
+    ta, tb = _tokens(a), _tokens(b)
+    if not ta or not tb:
+        return False
+    if set(ta) <= set(tb) or set(tb) <= set(ta):
+        return True
+    return ta[0] == tb[0] and SequenceMatcher(None, " ".join(ta), " ".join(tb)).ratio() >= 0.6
+
+
+def merge_same_slot(events: list[dict]) -> list[dict]:
+    """Collapse events at the same venue and start time, with matching titles, into one.
+
+    Calendars often list one show twice ("Count Basie Orchestra - Grass Valley" and
+    "Count Basie Orchestra at The Center for the Arts"), and two feeds can title the
+    same dance differently. The first event wins (sources.json priority, since
+    export order follows insertion). Blank fields are filled from the others and
+    their sources are added to its list. Events without a venue name are never merged.
+    """
+    kept: dict[tuple, list[dict]] = {}
+    out = []
+    for ev in events:
+        venue = _venue_key(ev["venue"]["name"])
+        if not venue:
+            out.append(ev)
+            continue
+        slot = kept.setdefault((ev["start"], venue), [])
+        first = next((k for k in slot if same_event_title(k["title"], ev["title"])), None)
+        if first is None:
+            slot.append(ev)
+            out.append(ev)
+            continue
+        for field in ("url", "description", "price"):
+            if not first.get(field) and ev.get(field):
+                first[field] = ev[field]
+        if first["category"] == "other" and ev["category"] != "other":
+            first["category"] = ev["category"]
+        first["sources"] = sorted(set(first.get("sources", [])) | set(ev.get("sources", [])))
+        first.setdefault("alsoListedAs", []).append(ev["title"])
+    return out

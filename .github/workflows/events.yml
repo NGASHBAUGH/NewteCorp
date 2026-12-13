@@ -1,0 +1,66 @@
+# Refreshes the events page every other week: scrape every enabled source into
+# events/data/events.db, export events/data/events.json, and commit both.
+name: Refresh events
+
+on:
+  schedule:
+    - cron: "0 14 * * 1"      # Mondays 14:00 UTC (6-7am Pacific); odd ISO weeks are skipped below
+  workflow_dispatch:           # "Run workflow" button for an immediate refresh
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-events
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: events
+    steps:
+      - name: Every other week
+        id: gate
+        working-directory: .
+        run: |
+          week=$(date -u +%V)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ $((10#$week % 2)) -ne 0 ]; then
+            echo "ISO week $week is odd: skipping this scheduled run."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'true'
+        with:
+          python-version: "3.12"
+
+      - name: Test
+        if: steps.gate.outputs.run == 'true'
+        run: python -m unittest discover pipeline/tests -t .
+
+      - name: Scrape and export
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          python -m pipeline
+          python -m pipeline stats
+          python -m pipeline prune
+
+      - name: Commit refreshed data
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/events.json data/events.db
+          if git diff --cached --quiet; then
+            echo "No changes."
+          else
+            git commit -m "Refresh events ($(date -u +%Y-%m-%d))"
+            git push
+          fi
