@@ -1,0 +1,11 @@
+{
+  "_comment": "Places to pull events from. Each entry names a scraper module in pipeline/scrapers/. Set \"enabled\": true once that scraper is written. Set \"authoritative\": true only for complete sources (like manual.json): anything they stop listing is deleted. For other sources it is flagged as possibly cancelled. The URLs are starting points and have not been checked.",
+  "sources": [
+    { "id": "manual",        "scraper": "manual",     "enabled": true,  "authoritative": true, "notes": "Hand-entered events from data/manual.json" },
+    { "id": "ical-example",  "scraper": "ical",       "enabled": false, "url": "", "category": null, "venue": null, "include": [], "exclude": [], "notes": "Template: copy once per .ics feed (venue, studio, Google Calendar 'public address in iCal format') with a unique id. Options are documented in pipeline/scrapers/ical.py." },
+    { "id": "eventbrite",    "scraper": "eventbrite", "enabled": false, "queries": ["zouk", "line dancing", "trivia", "salsa", "bachata", "west coast swing"], "notes": "Search around Grass Valley / Sacramento / Reno" },
+    { "id": "meetup",        "scraper": "meetup",     "enabled": false, "queries": ["zouk", "line dancing", "trivia"], "notes": "Dance and trivia groups often post here" },
+    { "id": "bandsintown",   "scraper": "concerts",   "enabled": false, "notes": "Concert listings. Consider a list of favorite artists." },
+    { "id": "local-venues",  "scraper": "venues",     "enabled": false, "venues": [], "notes": "Local venue calendar pages (Grass Valley, Nevada City, Auburn, Sacramento, Reno, Truckee)" }
+  ]
+}

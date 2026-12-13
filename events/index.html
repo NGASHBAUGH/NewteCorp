@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Events — Nathan Ashbaugh</title>
+  <meta name="robots" content="noindex" />
+  <link rel="stylesheet" href="events.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%231C0E06'/><text y='.82em' font-size='72' x='12'>💃</text></svg>" />
+</head>
+<body>
+
+<header class="hero">
+  <div class="container">
+    <a class="back" href="../index.html">← nathanashbaugh</a>
+    <span class="eyebrow">Out &amp; About</span>
+    <h1>Events I Want to Hit</h1>
+    <p class="hero-sub" id="heroSub">Dancing, live music, trivia and more near Grass Valley.</p>
+    <div class="stats" id="stats" aria-live="polite"></div>
+  </div>
+</header>
+
+<section class="controls" aria-label="Filters">
+  <div class="container">
+    <div class="chips" id="categoryChips" role="group" aria-label="Categories"></div>
+
+    <div class="controls-row">
+      <label class="radius">
+        <span>Within <strong id="radiusOut">100</strong> mi</span>
+        <input type="range" id="radius" min="10" max="150" step="5" value="100" />
+      </label>
+
+      <div class="segmented" id="statusFilter" role="group" aria-label="Show">
+        <button data-status="all" class="on">All</button>
+        <button data-status="interested">★ Interested</button>
+        <button data-status="going">✓ Going</button>
+        <button data-status="skip">Skipped</button>
+      </div>
+
+      <input type="search" id="search" placeholder="Search title, venue, city…" aria-label="Search events" />
+    </div>
+  </div>
+</section>
+
+<nav class="months" aria-label="Jump to month">
+  <div class="container"><div class="months-track" id="monthStrip"></div></div>
+</nav>
+
+<main class="container">
+  <div id="list"></div>
+</main>
+
+<footer class="foot">
+  <div class="container" id="footer"></div>
+</footer>
+
+<script src="events.js"></script>
+</body>
+</html>

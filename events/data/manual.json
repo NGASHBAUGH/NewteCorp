@@ -1,0 +1,82 @@
+{
+  "_comment": "Events you add by hand. These merge with scraped events when you run `python -m pipeline` from events/. Entries with \"sample\": true are placeholders that show the layout. Delete them once real data arrives.",
+  "events": [
+    {
+      "title": "Zouk Social Night (sample)",
+      "category": "zouk",
+      "start": "2026-12-19T20:00:00-08:00",
+      "end": "2026-12-19T23:30:00-08:00",
+      "venue": { "name": "Sample Dance Studio", "city": "Sacramento, CA", "lat": 38.5816, "lng": -121.4944 },
+      "price": "$15",
+      "url": "",
+      "description": "Placeholder event. Replace with real data from the scrapers.",
+      "sample": true
+    },
+    {
+      "title": "Tuesday Trivia (sample)",
+      "category": "trivia",
+      "start": "2027-01-05T19:00:00-08:00",
+      "venue": { "name": "Sample Brewpub", "city": "Grass Valley, CA", "lat": 39.2191, "lng": -121.0611 },
+      "price": "Free",
+      "url": "",
+      "sample": true
+    },
+    {
+      "title": "Beginner Line Dance Lesson + Social (sample)",
+      "category": "line-dancing",
+      "start": "2027-01-16T18:30:00-08:00",
+      "venue": { "name": "Sample Saloon", "city": "Roseville, CA", "lat": 38.7521, "lng": -121.2880 },
+      "price": "$10",
+      "url": "",
+      "sample": true
+    },
+    {
+      "title": "Zouk Weekend Congress (sample)",
+      "category": "zouk",
+      "start": "2027-02-12T18:00:00-08:00",
+      "end": "2027-02-14T23:00:00-08:00",
+      "venue": { "name": "Sample Hotel Ballroom", "city": "San Francisco, CA", "lat": 37.7749, "lng": -122.4194 },
+      "price": "$180 pass",
+      "url": "",
+      "description": "Farther than 100 mi in a straight line, so it is hidden unless you widen the radius.",
+      "sample": true
+    },
+    {
+      "title": "Salsa & Bachata Night (sample)",
+      "category": "dance",
+      "start": "2027-03-06T21:00:00-08:00",
+      "venue": { "name": "Sample Club", "city": "Reno, NV", "lat": 39.5296, "lng": -119.8138 },
+      "price": "$12",
+      "url": "",
+      "sample": true
+    },
+    {
+      "title": "Outdoor Concert (sample)",
+      "category": "concert",
+      "start": "2027-06-12T19:00:00-07:00",
+      "venue": { "name": "Sample Amphitheatre", "city": "Wheatland, CA", "lat": 39.0102, "lng": -121.4230 },
+      "price": "From $45",
+      "url": "",
+      "sample": true
+    },
+    {
+      "title": "Summer Music Festival (sample)",
+      "category": "festival",
+      "start": "2027-07-03T12:00:00-07:00",
+      "end": "2027-07-05T22:00:00-07:00",
+      "venue": { "name": "Sample Fairgrounds", "city": "Grass Valley, CA", "lat": 39.2060, "lng": -121.0780 },
+      "price": "TBA",
+      "url": "",
+      "sample": true
+    },
+    {
+      "title": "Line Dance Night (sample)",
+      "category": "line-dancing",
+      "start": "2027-09-18T19:00:00-07:00",
+      "venue": { "name": "Sample Grange Hall", "city": "Auburn, CA", "lat": 38.8966, "lng": -121.0769 },
+      "price": "$8",
+      "url": "",
+      "sample": true
+    }
+  ]
+}

@@ -1,0 +1,238 @@
+{
+  "generatedAt": "2026-12-13T22:32:26+00:00",
+  "count": 8,
+  "events": [
+    {
+      "id": "4c998e890f11",
+      "title": "Zouk Social Night (sample)",
+      "category": "zouk",
+      "start": "2026-12-19T20:00:00-08:00",
+      "end": "2026-12-19T23:30:00-08:00",
+      "allDay": false,
+      "venue": {
+        "name": "Sample Dance Studio",
+        "address": "",
+        "city": "Sacramento, CA",
+        "lat": 38.5816,
+        "lng": -121.4944
+      },
+      "distanceMiles": 49.8,
+      "price": "$15",
+      "url": "",
+      "description": "Placeholder event. Replace with real data from the scrapers.",
+      "source": "manual",
+      "sources": [
+        "manual"
+      ],
+      "sample": true,
+      "firstSeen": "2026-12-12T06:53:46+00:00",
+      "modifiedAt": "2026-12-12T07:05:19+00:00",
+      "sourceCreated": null,
+      "sourceModified": null,
+      "status": "active"
+    },
+    {
+      "id": "eec649ae51e4",
+      "title": "Tuesday Trivia (sample)",
+      "category": "trivia",
+      "start": "2027-01-05T19:00:00-08:00",
+      "end": null,
+      "allDay": false,
+      "venue": {
+        "name": "Sample Brewpub",
+        "address": "",
+        "city": "Grass Valley, CA",
+        "lat": 39.2191,
+        "lng": -121.0611
+      },
+      "distanceMiles": 0.0,
+      "price": "Free",
+      "url": "",
+      "description": "",
+      "source": "manual",
+      "sources": [
+        "manual"
+      ],
+      "sample": true,
+      "firstSeen": "2026-12-12T06:53:46+00:00",
+      "modifiedAt": "2026-12-13T22:32:26+00:00",
+      "sourceCreated": null,
+      "sourceModified": null,
+      "status": "active"
+    },
+    {
+      "id": "5c82c8b0b3a7",
+      "title": "Beginner Line Dance Lesson + Social (sample)",
+      "category": "line-dancing",
+      "start": "2027-01-16T18:30:00-08:00",
+      "end": null,
+      "allDay": false,
+      "venue": {
+        "name": "Sample Saloon",
+        "address": "",
+        "city": "Roseville, CA",
+        "lat": 38.7521,
+        "lng": -121.288
+      },
+      "distanceMiles": 34.5,
+      "price": "$10",
+      "url": "",
+      "description": "",
+      "source": "manual",
+      "sources": [
+        "manual"
+      ],
+      "sample": true,
+      "firstSeen": "2026-12-12T06:53:46+00:00",
+      "modifiedAt": "2026-12-12T07:05:19+00:00",
+      "sourceCreated": null,
+      "sourceModified": null,
+      "status": "active"
+    },
+    {
+      "id": "deb779662390",
+      "title": "Zouk Weekend Congress (sample)",
+      "category": "zouk",
+      "start": "2027-02-12T18:00:00-08:00",
+      "end": "2027-02-14T23:00:00-08:00",
+      "allDay": false,
+      "venue": {
+        "name": "Sample Hotel Ballroom",
+        "address": "",
+        "city": "San Francisco, CA",
+        "lat": 37.7749,
+        "lng": -122.4194
+      },
+      "distanceMiles": 123.9,
+      "price": "$180 pass",
+      "url": "",
+      "description": "Farther than 100 mi in a straight line, so it is hidden unless you widen the radius.",
+      "source": "manual",
+      "sources": [
+        "manual"
+      ],
+      "sample": true,
+      "firstSeen": "2026-12-12T06:53:46+00:00",
+      "modifiedAt": "2026-12-12T07:05:19+00:00",
+      "sourceCreated": null,
+      "sourceModified": null,
+      "status": "active"
+    },
+    {
+      "id": "11f8accd592c",
+      "title": "Salsa & Bachata Night (sample)",
+      "category": "dance",
+      "start": "2027-03-06T21:00:00-08:00",
+      "end": null,
+      "allDay": false,
+      "venue": {
+        "name": "Sample Club",
+        "address": "",
+        "city": "Reno, NV",
+        "lat": 39.5296,
+        "lng": -119.8138
+      },
+      "distanceMiles": 70.0,
+      "price": "$12",
+      "url": "",
+      "description": "",
+      "source": "manual",
+      "sources": [
+        "manual"
+      ],
+      "sample": true,
+      "firstSeen": "2026-12-12T06:53:46+00:00",
+      "modifiedAt": "2026-12-12T07:05:19+00:00",
+      "sourceCreated": null,
+      "sourceModified": null,
+      "status": "active"
+    },
+    {
+      "id": "fbb812d103d2",
+      "title": "Outdoor Concert (sample)",
+      "category": "concert",
+      "start": "2027-06-12T19:00:00-07:00",
+      "end": null,
+      "allDay": false,
+      "venue": {
+        "name": "Sample Amphitheatre",
+        "address": "",
+        "city": "Wheatland, CA",
+        "lat": 39.0102,
+        "lng": -121.423
+      },
+      "distanceMiles": 24.2,
+      "price": "From $45",
+      "url": "",
+      "description": "",
+      "source": "manual",
+      "sources": [
+        "manual"
+      ],
+      "sample": true,
+      "firstSeen": "2026-12-12T06:53:46+00:00",
+      "modifiedAt": "2026-12-12T07:05:19+00:00",
+      "sourceCreated": null,
+      "sourceModified": null,
+      "status": "active"
+    },
+    {
+      "id": "5bdb16621a68",
+      "title": "Summer Music Festival (sample)",
+      "category": "festival",
+      "start": "2027-07-03T12:00:00-07:00",
+      "end": "2027-07-05T22:00:00-07:00",
+      "allDay": false,
+      "venue": {
+        "name": "Sample Fairgrounds",
+        "address": "",
+        "city": "Grass Valley, CA",
+        "lat": 39.206,
+        "lng": -121.078
+      },
+      "distanceMiles": 1.3,
+      "price": "TBA",
+      "url": "",
+      "description": "",
+      "source": "manual",
+      "sources": [
+        "manual"
+      ],
+      "sample": true,
+      "firstSeen": "2026-12-12T06:53:46+00:00",
+      "modifiedAt": "2026-12-12T07:05:19+00:00",
+      "sourceCreated": null,
+      "sourceModified": null,
+      "status": "active"
+    },
+    {
+      "id": "7b00ddd56c98",
+      "title": "Line Dance Night (sample)",
+      "category": "line-dancing",
+      "start": "2027-09-18T19:00:00-07:00",
+      "end": null,
+      "allDay": false,
+      "venue": {
+        "name": "Sample Grange Hall",
+        "address": "",
+        "city": "Auburn, CA",
+        "lat": 38.8966,
+        "lng": -121.0769
+      },
+      "distanceMiles": 22.3,
+      "price": "$8",
+      "url": "",
+      "description": "",
+      "source": "manual",
+      "sources": [
+        "manual"
+      ],
+      "sample": true,
+      "firstSeen": "2026-12-12T06:53:46+00:00",
+      "modifiedAt": "2026-12-12T07:05:19+00:00",
+      "sourceCreated": null,
+      "sourceModified": null,
+      "status": "active"
+    }
+  ]
+}

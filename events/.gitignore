@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+# Pipeline database (local memory between runs). Commit it instead if a scheduled job needs history.
+data/events.db
+data/events.db-*

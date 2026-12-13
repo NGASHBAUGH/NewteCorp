@@ -1,0 +1,62 @@
+{
+  "home": {
+    "name": "Grass Valley, CA",
+    "lat": 39.2191,
+    "lng": -121.0611,
+    "timezone": "America/Los_Angeles"
+  },
+  "radiusMiles": 100,
+  "collectRadiusMiles": 150,
+  "horizonMonths": 12,
+  "categories": [
+    {
+      "id": "zouk",
+      "label": "Zouk",
+      "icon": "💃",
+      "color": "#C8892A",
+      "keywords": ["zouk", "brazilian zouk", "lambazouk"]
+    },
+    {
+      "id": "line-dancing",
+      "label": "Line Dancing",
+      "icon": "🤠",
+      "color": "#8A5A2B",
+      "keywords": ["line dance", "line dancing", "country dance", "two-step", "two step", "honky tonk"]
+    },
+    {
+      "id": "dance",
+      "label": "Other Dance",
+      "icon": "🕺",
+      "color": "#B0506A",
+      "keywords": ["salsa", "bachata", "kizomba", "swing", "west coast swing", "lindy", "tango", "ballroom", "contra", "social dance", "dance party"]
+    },
+    {
+      "id": "concert",
+      "label": "Concerts",
+      "icon": "🎸",
+      "color": "#4A6A30",
+      "keywords": ["concert", "live music", "tour", "in concert", "band", "symphony", "orchestra"]
+    },
+    {
+      "id": "trivia",
+      "label": "Trivia",
+      "icon": "🧠",
+      "color": "#3F6A8A",
+      "keywords": ["trivia", "quiz night", "pub quiz", "geeks who drink"]
+    },
+    {
+      "id": "festival",
+      "label": "Festivals",
+      "icon": "🎪",
+      "color": "#7A4A8A",
+      "keywords": ["festival", "fest", "fair", "street faire"]
+    },
+    {
+      "id": "other",
+      "label": "Other",
+      "icon": "✨",
+      "color": "#7A6858",
+      "keywords": []
+    }
+  ]
+}
