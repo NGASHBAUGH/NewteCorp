@@ -22,7 +22,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#163049');
 scene.fog = new THREE.Fog('#163049', 55, 120);
 const camera = new THREE.PerspectiveCamera(30, 1, 0.5, 200);
-const cam = { target: new THREE.Vector3(), dist: 16, pitch: 0.95 };
+const cam = { target: new THREE.Vector3(), dist: 16, pitch: 0.8 };
 V.camera = camera; V.scene = scene; V.renderer = renderer;
 
 scene.add(new THREE.HemisphereLight('#ffeacc', '#3d3560', 0.42));
@@ -219,7 +219,7 @@ function syncUnits(s, now) {
     alive.add(u.id);
     let e = unitModels.get(u.id);
     if (!e || e.type !== u.type || e.ver !== FR.styleVersion) {
-      if (e) scene.remove(e.model);
+      if (e) { scene.remove(e.model); FR.disposeUnitModel(e.model); }
       const P = s.players[u.owner];
       e = { model: FR.buildUnitModel(u.type, P.civ, P.color), type: u.type, ver: FR.styleVersion };
       unitModels.set(u.id, e); scene.add(e.model);
@@ -246,10 +246,10 @@ function syncUnits(s, now) {
     e.model.rotation.y = an ? face : 0;
     const done = s.cur === s.human && u.owner === s.human && u.moved && u.attacked;
     e.model.userData.body.position.y = 0;
-    e.model.scale.setScalar(done ? 1.3 : 1.4);
+    e.model.scale.setScalar(done ? 1.5 : 1.6);
     e.model.userData.tile = u.tile;
   }
-  for (const [id, e] of unitModels) if (!alive.has(id)) { scene.remove(e.model); unitModels.delete(id); }
+  for (const [id, e] of unitModels) if (!alive.has(id)) { scene.remove(e.model); FR.disposeUnitModel(e.model); unitModels.delete(id); }
 }
 
 // ── Highlights ──
@@ -317,7 +317,7 @@ function syncLabels(s, now) {
     const html = `<b style="width:${Math.round(f * 100)}%;background:${col}"></b>${u.rank ? `<em>${'★'.repeat(u.rank)}</em>` : ''}`;
     const el = label('u' + u.id, 'hpbar' + (ready ? ' ready' : ''), html);
     el.className = 'hpbar' + (ready ? ' ready' : '');
-    const p = e.model.position, [sx, sy, ok] = screenOf(p.x, p.y + 1.1, p.z);
+    const p = e.model.position, [sx, sy, ok] = screenOf(p.x, p.y + 1.22, p.z);
     place(el, sx, sy, ok && e.model.visible);
     const pv = V.hl.preview.get(u.id);
     if (pv) {

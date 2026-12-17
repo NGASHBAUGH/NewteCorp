@@ -37,13 +37,13 @@ function resize() {
 }
 
 function rebuild() {
-  if (model) scene.remove(model);
-  model = FR.buildUnitModel(ws.type, ws.civ, FR.CIVS[ws.civ].color, ws.style);
+  if (model) { scene.remove(model); FR.disposeUnitModel(model); }
+  model = FR.buildUnitModel(ws.type, ws.civ, FR.CIVS[ws.civ].color, ws.style, 0.003);
   scene.add(model);
   const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
   const hgt = Math.max(size.y, size.x * 0.8, 0.5);
-  camera.userData.look = new THREE.Vector3(0, hgt * 0.45, 0);
-  camera.userData.dist = hgt * 2.3 + 0.3;
+  camera.userData.look = new THREE.Vector3(0, hgt * 0.5, 0);
+  camera.userData.dist = hgt * 1.75 + 0.15;
   request();
 }
 
@@ -52,7 +52,7 @@ function frame(now) {
   if (!ws.open) return;
   if (spin) angle += 0.008;
   const L = camera.userData.look || new THREE.Vector3(0, 0.3, 0), d = camera.userData.dist || 2;
-  camera.position.set(Math.sin(angle) * d, L.y + d * 0.35, Math.cos(angle) * d);
+  camera.position.set(Math.sin(angle) * d, L.y + d * 0.16, Math.cos(angle) * d);
   camera.lookAt(L);
   // Stepped idle "breathing", on twos like the map animation
   if (model) model.userData.body.scale.y = 1 + Math.sin(Math.floor(now / 83) * 0.35) * 0.012;
@@ -71,10 +71,12 @@ function renderControls() {
   if (shaped) {
     h += `<div class="ws-sect">Shape</div>` + O.sliders.map(([k, l, mn, mx]) =>
       `<label class="ws-sl"><span>${l}</span><input type="range" data-k="${k}" min="${mn}" max="${mx}" step="0.01" value="${st[k]}"><b>${Math.round(st[k] * 100)}%</b></label>`).join('');
-    h += `<div class="ws-sect">Gear</div><div class="ws-grid">${select('helmet', O.helmet)}${select('shield', O.shield)}${select('weapon', O.weapon)}${select('armor', O.armor)}</div>`;
+    h += `<div class="ws-sect">Gear</div><div class="ws-grid">${select('helmet', O.helmet)}${select('shield', O.shield)}${select('weapon', O.weapon)}${select('armor', O.armor)}${select('beard', O.beard)}${select('cape', O.cape)}</div>`;
   } else h += `<p class="muted small">Siege engines and ships take their colours from your civilization. Change the trim and metal below.</p>`;
-  h += `<div class="ws-sect">Colours</div><div class="ws-colors">${O.colors.filter(([k]) => shaped || k === 'secondary' || k === 'metal' || k === 'primary').map(([k, l]) =>
+  h += `<div class="ws-sect">Colours</div><div class="ws-colors">${O.colors.filter(([k]) => shaped ? (k !== 'horse' || U[ws.type].mounted) : ['primary', 'secondary', 'metal', 'shieldColor'].includes(k)).map(([k, l]) =>
     `<label class="ws-c"><input type="color" data-k="${k}" value="${st[k]}"><span>${l}</span></label>`).join('')}</div>`;
+  h += `<div class="ws-sect">Share your looks</div><p class="muted small">A share code holds every look you have saved. Paste it on another phone or send it to a friend.</p>
+    <div class="ws-grid"><button class="btn" id="ws-export">📋 Copy code</button><button class="btn" id="ws-import">📥 Load code</button></div>`;
   $('ws-controls').innerHTML = h;
 }
 function renderTabs() {
@@ -101,6 +103,17 @@ $('workshop').addEventListener('click', e => {
     FR.resetStyle(ws.civ, ws.type); load(ws.civ, ws.type); status('Back to the original look.');
     if (FR.view) FR.view.request();
   } else if (b.id === 'ws-spin') { spin = !spin; request(); }
+  else if (b.id === 'ws-export') {
+    const code = FR.exportStyles();
+    const done = () => status('Share code copied.');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, () => prompt('Copy this share code:', code));
+    else prompt('Copy this share code:', code);
+  } else if (b.id === 'ws-import') {
+    const code = prompt('Paste a share code:');
+    if (code == null) return;
+    if (FR.importStyles(code)) { load(ws.civ, ws.type); status('Looks loaded.'); if (FR.view) FR.view.request(); }
+    else status('That code did not work. Check it was copied in full.');
+  }
 });
 $('ws-controls').addEventListener('input', e => {
   const k = e.target.dataset.k;

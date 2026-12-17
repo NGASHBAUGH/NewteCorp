@@ -11,6 +11,7 @@ const pages = {
   about:    document.getElementById('page-about'),
   contact:  document.getElementById('page-contact'),
   game:     document.getElementById('page-game'),
+  events:   document.getElementById('page-events'),
 };
 
 let currentPage = 'home';

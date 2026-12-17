@@ -170,3 +170,11 @@ main { padding-top: 1.25rem; padding-bottom: 3rem; min-height: 50vh; }
   .actions { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
   .date .day { font-size: 1.6rem; }
 }
+
+/* ---- Embedded in the main site (index.html#events): the site supplies the header ---- */
+.embedded .back,
+.embedded .hero .eyebrow,
+.embedded .hero h1,
+.embedded .hero-sub { display: none; }
+.embedded .hero { padding: 0.75rem 0; }
+.embedded .stats { margin-top: 0; }

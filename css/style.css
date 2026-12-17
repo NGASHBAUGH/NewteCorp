@@ -813,7 +813,8 @@ h3 { font-size: clamp(1rem, 2vw, 1.3rem); }
 /* =========================================
    GAME PAGE
    ========================================= */
-#page-game .game-page-wrap {
+#page-game .game-page-wrap,
+#page-events .game-page-wrap {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -848,13 +849,16 @@ h3 { font-size: clamp(1rem, 2vw, 1.3rem); }
   position: relative;
 }
 
-#gameFrame {
+#gameFrame,
+#eventsFrame {
   flex: 1;
   width: 100%;
   border: none;
   display: block;
   background: #000;
 }
+
+#eventsFrame { background: var(--cream); }
 
 .game-hint {
   background: rgba(28,14,6,0.85);
