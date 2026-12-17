@@ -20,7 +20,7 @@ Ordered by how much they matter.
 
 1. **The contact form doesn't work.** `js/main.js` still posts to `formspree.io/f/YOUR_FORM_ID`, so every send fails. The fallback opens `mailto:?subject=…` with **no address**, so the message goes nowhere. This is the site's main conversion path. Fix: set up a real Formspree (or similar) form ID, and put your address in the fallback `mailto:`.
 2. **Unclear audience.** The nav says "Web & App Developer", the hero pitches small-business websites, and the About and Work pages now describe an analytics and product leader. The redesign needs one primary audience. See decision D1 below.
-3. **The game loads on every visit.** The game iframe has its `src` set in the HTML, so Frontier Realms (about 80 KB) downloads even if nobody opens the Game page. Set `src` only when the Game page is opened.
+3. **The game loads on every visit.** The game iframe has its `src` set in the HTML, so Frontier Realms (about 150 KB of its own code plus about 600 KB of Three.js) downloads even if nobody opens the Game page. Set `src` only when the Game page is opened.
 4. **Filter bug on the Work page.** Clicking two filters quickly can hide a card that should show: the hide is a `setTimeout` that the next click doesn't cancel (`js/main.js`, the `.filter-btn` handler).
 5. **Leftover code.** `triggerSkillBars()` and `.skill-bar` CSS animate elements that no longer exist.
 6. **Weak for search and link previews.** Everything is under one URL with hash routes. There are no Open Graph or Twitter tags (shared links show no preview), no `sitemap.xml`, and no LocalBusiness structured data, which matters for "web developer Grass Valley" searches.
