@@ -58,6 +58,20 @@ class TestMerge(unittest.TestCase):
         self.assertEqual(out[0]["sources"], ["a", "b"])
         self.assertEqual(out[0]["alsoListedAs"], ["Count Basie Orchestra at The Center"])
 
+    def test_all_day_folds_into_timed(self):
+        all_day = ev("Jackie Greene", "The Center for the Arts", start="2027-02-13T00:00:00-08:00", src="movita")
+        all_day["allDay"] = True
+        timed = ev("Jackie Greene at The Center for the Arts", "Center for the Arts",
+                   start="2027-02-13T20:00:00-08:00", src="county", category="concert")
+        out = merge_same_slot([all_day, timed])          # all-day sorts first by time, timed still wins
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0]["start"], "2027-02-13T20:00:00-08:00")
+        self.assertEqual(out[0]["sources"], ["county", "movita"])
+        # two timed listings at different times the same day stay separate
+        a = ev("Open Mic", "Seven Stars", start="2027-02-13T18:00:00-08:00")
+        b = ev("Open Mic", "Seven Stars", start="2027-02-13T21:00:00-08:00")
+        self.assertEqual(len(merge_same_slot([a, b])), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

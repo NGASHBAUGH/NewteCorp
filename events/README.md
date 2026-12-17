@@ -58,16 +58,37 @@ The current sources and why each one is there are listed in `data/sources.json` 
 | Sierra Thread | `squarespace` | Regional listings. It listed the Gold Vibe line dancing through Jan 2026, and has nothing upcoming as of Dec 2026. |
 | SYRCL | `ical` (Sugar Calendar) | River conservation events, filtered to the ones held at Gold Vibe. |
 | CDSS | `ical` (The Events Calendar) | The 3rd Saturdays contra dance in Grass Valley. |
+| Movita | `jsonld` | City pages for Grass Valley, Nevada City, Truckee, Lake Tahoe, Reno and Sacramento: concerts and nightlife the county calendar misses. Gives dates only, so these are all-day events, and each one merges into a timed county listing of the same show. |
 
-**Duplicates:** listings of the same event are merged at export when they have the same venue, the same start time and matching titles. This covers calendars that list one show twice, and two feeds titling the same dance differently. The page's event shows the first source's details. The other titles are kept in `alsoListedAs`.
+**Duplicates:** listings of the same event are merged at export when they're at the same venue on the same day, with matching titles, and either start at the same time or one is all-day. This covers calendars that list one show twice, and two feeds titling the same dance differently. The page's event shows the first source's details. The other titles are kept in `alsoListedAs`.
 
 ## Finding new sources
 
 `python -m pipeline discover <url>` fetches a venue's or organizer's page and looks for every common feed type: `.ics` and webcal links, Google Calendar embeds, Trumba, The Events Calendar and Sugar Calendar (WordPress), and Squarespace event pages. It checks that each candidate returns events, then prints a ready-to-paste `sources.json` entry. Some sites have no feed. Gold Vibe's own site and The Center for the Arts are examples. For those, check whether a community calendar already carries their events. Both of those are in the county calendar.
 
+## Hunting for new sources automatically
+
+`python -m pipeline hunt` runs on every scheduled refresh. It collects candidate sites from two places:
+- **Links in events already collected** (venue and organizer websites). No setup needed.
+- **Web search**, if a `BRAVE_SEARCH_API_KEY` is set. It searches for queries like "zouk Sacramento CA" and "line dancing Reno NV" from `config.json` → `discovery`, using a rotating batch of queries each run.
+
+Each new domain goes through the feed finder. When a site has a feed, its events are scored: how many are upcoming, how many are local (within the radius, or in one of `discovery.localPlaces`), and how many of those are in your interest categories.
+- **Auto-added:** a site with at least `autoAddMinInteresting` (3) interesting events, mostly local, is added to `sources.json` with an `autoAdded` date.
+- **For review:** other sites with local events are listed in `data/candidates.json`.
+
+```sh
+python -m pipeline candidates            # what has been found
+python -m pipeline accept minersfoundry.org
+python -m pipeline reject some-site.com  # never suggest again
+```
+
+Social networks, ticketing platforms and big aggregators are on `discovery.skipDomains`, because one domain there hosts many unrelated organizers. Every fetch honors the site's `robots.txt`.
+
+To turn on web search, create a Brave Search API key and add it in GitHub under **Settings → Secrets and variables → Actions** as `BRAVE_SEARCH_API_KEY`.
+
 ## Schedule
 
-`.github/workflows/events.yml` runs every other Monday, at 14:00 UTC on even ISO weeks. It runs the tests, scrapes, exports, empties the page cache, and commits `events.json` and `events.db` back to the repo. To refresh now, use **Actions → Refresh events → Run workflow** on GitHub.
+`.github/workflows/events.yml` runs every other Monday, at 14:00 UTC on even ISO weeks. It runs the tests, hunts for new sources, scrapes, exports, empties the page cache, and commits `events.json`, `events.db`, `sources.json` and `candidates.json` back to the repo. The hunt's findings appear on the run's summary page. To refresh now, use **Actions → Refresh events → Run workflow** on GitHub.
 
 ## The database
 

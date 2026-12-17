@@ -7,6 +7,7 @@ To add a source:
 """
 from .base import Scraper
 from .ical import ICalScraper
+from .jsonld import JsonLdScraper
 from .manual import ManualScraper
 from .squarespace import SquarespaceScraper
 
@@ -14,6 +15,7 @@ SCRAPERS: dict[str, type[Scraper]] = {
     "manual": ManualScraper,
     "ical": ICalScraper,
     "squarespace": SquarespaceScraper,
+    "jsonld": JsonLdScraper,
     # "eventbrite": EventbriteScraper,
     # "meetup": MeetupScraper,
     # "concerts": ConcertScraper,

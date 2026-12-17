@@ -1,0 +1,37 @@
+{
+  "_comment": "Sites found by `python -m pipeline hunt` that have a feed with local events. Add one with `python -m pipeline accept <domain>`, or hide it with `reject`.",
+  "candidates": [
+    {
+      "domain": "minersfoundry.org",
+      "status": "candidate",
+      "found_via": "link in an event",
+      "found_url": "https://minersfoundry.org/event/new-years-eve-bash-9/",
+      "feed_url": "https://minersfoundry.org/event/new-years-eve-bash-9/?ical=1",
+      "scraper": "ical",
+      "kind": "webcal link",
+      "upcoming": 1,
+      "local": 1,
+      "interesting": 1,
+      "sample": "2026-12-31 New Year's Eve Bash",
+      "note": "",
+      "first_seen": "2026-12-13T23:27:41+00:00",
+      "checked_at": "2026-12-13T23:27:41+00:00"
+    },
+    {
+      "domain": "ambrosia.events",
+      "status": "candidate",
+      "found_via": "link in an event",
+      "found_url": "https://www.ambrosia.events/dr-hazel-grace-yates/events/beyond-small-talk-speed-relating-event-nevada",
+      "feed_url": "https://www.ambrosia.events/dr-hazel-grace-yates/events/beyond-small-talk-speed-relating-event-nevada",
+      "scraper": "jsonld",
+      "kind": "schema.org JSON-LD",
+      "upcoming": 1,
+      "local": 1,
+      "interesting": 0,
+      "sample": "",
+      "note": "",
+      "first_seen": "2026-12-13T23:27:49+00:00",
+      "checked_at": "2026-12-13T23:27:49+00:00"
+    }
+  ]
+}

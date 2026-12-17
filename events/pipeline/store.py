@@ -23,7 +23,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
@@ -85,6 +85,23 @@ CREATE TABLE IF NOT EXISTS raw_pages (
   body        TEXT
 );
 
+CREATE TABLE IF NOT EXISTS candidates (       -- sites found by `pipeline hunt`
+  domain       TEXT PRIMARY KEY,
+  status       TEXT NOT NULL,              -- candidate, added, rejected, irrelevant, no-feed
+  found_via    TEXT,
+  found_url    TEXT,
+  feed_url     TEXT,
+  scraper      TEXT,
+  kind         TEXT,
+  upcoming     INTEGER NOT NULL DEFAULT 0,
+  local        INTEGER NOT NULL DEFAULT 0,
+  interesting  INTEGER NOT NULL DEFAULT 0,
+  sample       TEXT,
+  note         TEXT,
+  first_seen   TEXT NOT NULL,
+  checked_at   TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS geocode_cache (
   query         TEXT PRIMARY KEY,          -- lowercased "venue name, city"
   lat           REAL,                      -- NULL = looked up, not found
@@ -135,7 +152,8 @@ class Store:
                 for col in ("venue_address TEXT NOT NULL DEFAULT ''", "source_created TEXT",
                             "source_modified TEXT", "content_hash TEXT"):
                     self.db.execute(f"ALTER TABLE events ADD COLUMN {col}")
-            # Next migration: `if 1 <= version < 4: ...`
+            # v4 only added the candidates table, which CREATE TABLE IF NOT EXISTS covers.
+            # Next migration: `if 1 <= version < 5: ...`
             self.db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     # ---------- Runs ----------
@@ -314,6 +332,28 @@ class Store:
             n = self.db.execute("DELETE FROM raw_pages WHERE fetched_at <= ?", (cutoff,)).rowcount
         self.db.execute("VACUUM")
         return n
+
+    # ---------- Hunt candidates ----------
+    CANDIDATE_FIELDS = ("status", "found_via", "found_url", "feed_url", "scraper", "kind",
+                        "upcoming", "local", "interesting", "sample", "note")
+
+    def record_candidate(self, c: dict) -> None:
+        now = utc_now()
+        vals = {f: c.get(f) for f in self.CANDIDATE_FIELDS}
+        for f in ("upcoming", "local", "interesting"):
+            vals[f] = vals[f] or 0
+        with self.db:
+            self.db.execute(
+                f"""INSERT INTO candidates (domain, {", ".join(self.CANDIDATE_FIELDS)}, first_seen, checked_at)
+                    VALUES (:domain, {", ".join(":" + f for f in self.CANDIDATE_FIELDS)}, :now, :now)
+                    ON CONFLICT(domain) DO UPDATE SET checked_at = excluded.checked_at,
+                    {", ".join(f"{f} = COALESCE(excluded.{f}, candidates.{f})" for f in self.CANDIDATE_FIELDS)}""",
+                {"domain": c["domain"], "now": now, **vals},
+            )
+
+    def set_candidate_status(self, domain: str, status: str) -> None:
+        with self.db:
+            self.db.execute("UPDATE candidates SET status = ? WHERE domain = ?", (status, domain))
 
     # ---------- Reporting ----------
     def summary(self) -> dict:

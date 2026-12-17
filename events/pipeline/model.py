@@ -150,27 +150,36 @@ def same_event_title(a: str, b: str) -> bool:
 
 
 def merge_same_slot(events: list[dict]) -> list[dict]:
-    """Collapse events at the same venue and start time, with matching titles, into one.
+    """Collapse listings of one event into one.
 
+    Two listings are the same event when they're at the same venue on the same local
+    day, their titles match (same_event_title), and they start at the same time or
+    one of them is all-day (date-only sources like Movita don't give a time).
     Calendars often list one show twice ("Count Basie Orchestra - Grass Valley" and
     "Count Basie Orchestra at The Center for the Arts"), and two feeds can title the
-    same dance differently. The first event wins (sources.json priority, since
-    export order follows insertion). Blank fields are filled from the others and
-    their sources are added to its list. Events without a venue name are never merged.
+    same dance differently.
+
+    The kept listing is the first timed one in input order (sources.json priority),
+    else the first. Blank fields are filled from the others, their sources are added,
+    and their titles go in alsoListedAs. Events without a venue name are never merged.
+    Output keeps the input order.
     """
-    kept: dict[tuple, list[dict]] = {}
-    out = []
-    for ev in events:
+    order = {id(e): i for i, e in enumerate(events)}
+    slots: dict[tuple, list[dict]] = {}
+    absorbed: set[int] = set()
+    # timed listings first, so an all-day duplicate folds into the one with a start time
+    for ev in sorted(events, key=lambda e: bool(e.get("allDay"))):
         venue = _venue_key(ev["venue"]["name"])
         if not venue:
-            out.append(ev)
             continue
-        slot = kept.setdefault((ev["start"], venue), [])
-        first = next((k for k in slot if same_event_title(k["title"], ev["title"])), None)
+        slot = slots.setdefault((ev["start"][:10], venue), [])
+        first = next((k for k in slot
+                      if (k["start"] == ev["start"] or k.get("allDay") or ev.get("allDay"))
+                      and same_event_title(k["title"], ev["title"])), None)
         if first is None:
             slot.append(ev)
-            out.append(ev)
             continue
+        absorbed.add(id(ev))
         for field in ("url", "description", "price"):
             if not first.get(field) and ev.get(field):
                 first[field] = ev[field]
@@ -178,4 +187,4 @@ def merge_same_slot(events: list[dict]) -> list[dict]:
             first["category"] = ev["category"]
         first["sources"] = sorted(set(first.get("sources", [])) | set(ev.get("sources", [])))
         first.setdefault("alsoListedAs", []).append(ev["title"])
-    return out
+    return sorted((e for e in events if id(e) not in absorbed), key=lambda e: order[id(e)])

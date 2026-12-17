@@ -7,6 +7,9 @@
     python -m pipeline stats         show row counts and the latest run per source
     python -m pipeline discover URL...   find event feeds behind web pages and suggest sources.json entries
     python -m pipeline prune [--cache-days N]   drop cached pages (default: all) and compact the database
+    python -m pipeline hunt          look for new local sites with event feeds (see pipeline/hunt.py)
+    python -m pipeline candidates    list sites the hunt found
+    python -m pipeline accept DOMAIN / reject DOMAIN   add a found site to sources.json / hide it
 
 Run steps: fetch each enabled source, normalize, keep events within
 collectRadiusMiles (or with an unknown distance), upsert into SQLite, then export
@@ -16,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 import sys
 from datetime import datetime, timedelta, timezone
@@ -176,6 +180,12 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("stats", help="row counts and latest run per source")
     p_prune = sub.add_parser("prune", help="drop cached pages and compact the database")
     p_prune.add_argument("--cache-days", type=float, default=0, help="keep pages newer than this (default 0 = drop all)")
+    sub.add_parser("hunt", help="look for new local sites with event feeds")
+    sub.add_parser("candidates", help="list sites the hunt found")
+    p_acc = sub.add_parser("accept", help="add a found site's feed to sources.json")
+    p_acc.add_argument("domain")
+    p_rej = sub.add_parser("reject", help="never suggest this site again")
+    p_rej.add_argument("domain")
     p_disc = sub.add_parser("discover", help="find event feeds behind web pages")
     p_disc.add_argument("urls", nargs="+")
     args = parser.parse_args(argv)
@@ -188,6 +198,24 @@ def main(argv: list[str] | None = None) -> int:
     with Store(args.db) as store:
         if args.cmd == "sql":
             return run_sql(store, args.query)
+        if args.cmd in ("hunt", "candidates", "accept", "reject"):
+            from . import hunt
+            if args.cmd == "hunt":
+                lines = hunt.hunt(store, config, DATA / "sources.json", DATA)
+                text = "\n".join(lines) + "\n"
+                print(text)
+                if os.environ.get("GITHUB_STEP_SUMMARY"):       # shows on the Actions run page
+                    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+                        f.write(text)
+                return 0
+            if args.cmd == "candidates":
+                print_rows(store.db.execute(
+                    """SELECT domain, status, kind, upcoming, local, interesting, substr(sample, 1, 60) AS example
+                       FROM candidates WHERE status NOT IN ('no-feed') ORDER BY status, interesting DESC"""))
+                return 0
+            if args.cmd == "accept":
+                return hunt.accept(store, DATA / "sources.json", args.domain)
+            return hunt.reject(store, args.domain)
         if args.cmd == "prune":
             print(f"Dropped {store.prune_cache(args.cache_days)} cached pages")
             return 0

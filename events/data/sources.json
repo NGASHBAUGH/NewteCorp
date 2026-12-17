@@ -72,17 +72,32 @@
       "notes": "3rd Saturdays contra dance at the Elks Lodge. Also in the county feed under another title; the export merges them by venue + start time."
     },
     {
+      "id": "jsonld-movita",
+      "scraper": "jsonld",
+      "enabled": true,
+      "urls": [
+        "https://movita.live/events/grass-valley",
+        "https://movita.live/events/nevada-city",
+        "https://movita.live/events/truckee",
+        "https://movita.live/events/lake-tahoe",
+        "https://movita.live/events/reno",
+        "https://movita.live/events/sacramento"
+      ],
+      "exclude": [
+        "hotel pack",
+        "ticket + hotel",
+        "parking pass",
+        "vip upgrade"
+      ],
+      "notes": "Movita city pages (schema.org JSON-LD). Reads each event's page too (performers mark concerts). Only dates, no start times, so events are all-day and fold into timed county listings of the same show. Each page shows its next ~30 events; robots.txt allows crawling.",
+      "details": true
+    },
+    {
       "id": "ical-example",
       "scraper": "ical",
       "enabled": false,
       "url": "",
       "notes": "Template: copy once per .ics feed with a unique id."
-    },
-    {
-      "id": "eventbrite",
-      "scraper": "eventbrite",
-      "enabled": false,
-      "notes": "Not built. Eventbrite's API needs a key; event pages carry JSON-LD."
     },
     {
       "id": "meetup",
@@ -95,6 +110,19 @@
       "scraper": "concerts",
       "enabled": false,
       "notes": "Not built. Needs an app id and a list of favorite artists."
+    },
+    {
+      "id": "eventbrite",
+      "scraper": "jsonld",
+      "enabled": false,
+      "notes": "Not set up. Eventbrite event pages carry JSON-LD, but its search pages are bot-protected and its API needs a key."
+    },
+    {
+      "id": "ical-minersfoundry",
+      "scraper": "ical",
+      "enabled": true,
+      "url": "https://minersfoundry.org/events/?ical=1",
+      "notes": "Miners Foundry Cultural Center, Nevada City (The Events Calendar feed). Accepted from hunt on 2026-12-13."
     }
   ]
 }

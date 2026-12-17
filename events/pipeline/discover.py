@@ -12,7 +12,7 @@ actually returns events, and prints a sources.json entry for the ones that work.
   The Events Calendar    WordPress plugin (tribe-events) -> ?ical=1
   Sugar Calendar         WordPress plugin -> /events/ics/
   Squarespace            events collection -> ?format=json ("scraper": "squarespace")
-  JSON-LD                schema.org Event markup in the page (reported; no scraper yet)
+  JSON-LD                schema.org Event markup in the page ("scraper": "jsonld")
 
 Nothing here is saved. Review the suggestions and paste the ones you want into data/sources.json.
 """
@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from datetime import date
 from urllib.parse import quote, unquote, urljoin, urlparse
 
-from .scrapers.base import USER_AGENT
+from .scrapers.base import USER_AGENT, robots_allowed
 
 TIMEOUT = 25
 
@@ -42,7 +42,9 @@ class Candidate:
 
 
 def fetch(url: str) -> tuple[str, str, str]:
-    """Return (final_url, content_type, text)."""
+    """Return (final_url, content_type, text). Refuses URLs the site's robots.txt disallows."""
+    if not robots_allowed(url):
+        raise PermissionError("disallowed by robots.txt")
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
         body = r.read(8_000_000).decode(r.headers.get_content_charset() or "utf-8", errors="replace")
@@ -137,45 +139,64 @@ def jsonld_events(page: str) -> int:
 def suggest_id(c: Candidate, page_url: str) -> str:
     host = urlparse(page_url).netloc.removeprefix("www.").split(".")[0]
     m = re.search(r"trumba\.com/calendars/([\w-]+)", c.url)
-    prefix = "squarespace" if c.scraper == "squarespace" else "ical"
-    return f"{prefix}-{m.group(1) if m else host}"
+    return f"{c.scraper}-{m.group(1) if m else host}"
+
+
+def probe(page_url: str) -> tuple[str, list[Candidate]]:
+    """Fetch a page and return (final_url, checked candidates). A page with schema.org
+    Event markup becomes a "jsonld" candidate. Raises if the page can't be fetched."""
+    final, _, page = fetch(page_url)
+    if "BEGIN:VCALENDAR" in page[:3000].upper():
+        c = Candidate("direct .ics", final)
+        c.events, c.upcoming = _ics_counts(page)
+        return final, [c]
+    candidates = find_candidates(final, page)
+    for c in candidates:
+        check(c)
+    if (n := jsonld_events(page)):
+        candidates.append(Candidate("schema.org JSON-LD", final, "jsonld", events=n, upcoming=n,
+                                    note="dates not checked until scraped"))
+    return final, candidates
+
+
+def pick_best(final: str, candidates: list[Candidate], prefer_scoped: bool = True) -> Candidate | None:
+    """Choose the feed to suggest.
+
+    prefer_scoped=True (discover, where you hand it an organizer's page): a feed scoped to
+    this page (e.g. one organizer's ?ical=1) beats a site-wide one.
+    prefer_scoped=False (hunt, which arrives through links to single events): the site's
+    whole calendar beats one event's feed.
+    Then a real feed beats JSON-LD, then the most upcoming events wins."""
+    scope = final.split("#")[0].split("?")[0]
+    working = [c for c in candidates if c.events]
+    return max(working, key=lambda c: (prefer_scoped and c.url.startswith(scope),
+                                       c.scraper != "jsonld", c.upcoming), default=None)
+
+
+def source_entry(c: Candidate, page_url: str) -> dict:
+    entry = {"id": suggest_id(c, page_url), "scraper": c.scraper, "enabled": True}
+    entry["urls" if c.scraper == "jsonld" else "url"] = [c.url] if c.scraper == "jsonld" else c.url
+    return entry
 
 
 def discover(urls: list[str]) -> int:
     for page_url in urls:
         print(f"\n=== {page_url}")
         try:
-            final, ctype, page = fetch(page_url)
+            final, candidates = probe(page_url)
         except Exception as exc:
             print(f"  could not fetch: {exc}")
             continue
         if final != page_url:
             print(f"  (redirected to {final})")
-
-        if "BEGIN:VCALENDAR" in page[:3000].upper():
-            candidates = [Candidate("direct .ics", final)]
-        else:
-            candidates = find_candidates(final, page)
-        for c in candidates:
-            check(c)
-
-        working = [c for c in candidates if c.events]
         for c in sorted(candidates, key=lambda c: -c.upcoming):
             mark = "OK " if c.events else "-- "
             print(f"  {mark}{c.kind:32} {c.upcoming:4} upcoming / {c.events:4} total  {c.url}"
                   + (f"   ({c.note})" if c.note else ""))
-        if not candidates:
-            print("  no feed links or known calendar platforms found")
-        if (n := jsonld_events(page)):
-            print(f"  page has {n} schema.org Event objects (JSON-LD); a jsonld scraper could read them")
-
-        # Prefer a feed scoped to this page (e.g. one organizer's ?ical=1) over a site-wide one
-        scope = final.split("#")[0].split("?")[0]
-        best = max(working, key=lambda c: (c.url.startswith(scope), c.upcoming), default=None)
+        best = pick_best(final, candidates)
         if best:
-            entry = {"id": suggest_id(best, final), "scraper": best.scraper, "enabled": True, "url": best.url}
-            print("  suggested sources.json entry:\n    " + json.dumps(entry))
-        elif not n:
+            print("  suggested sources.json entry:\n    " + json.dumps(source_entry(best, final)))
+        else:
             print("  nothing machine-readable here. Check whether the page embeds another site's calendar,"
                   " or whether the organizer lists events on Eventbrite, Meetup or Facebook instead.")
     return 0
