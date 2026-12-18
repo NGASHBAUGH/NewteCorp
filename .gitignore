@@ -1,2 +1,3 @@
 tools/shots/out/
 tools/shots/.venv/
+tools/shots/__pycache__/
