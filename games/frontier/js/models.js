@@ -31,14 +31,16 @@ function mk(parent, geo, mat, p, s, r) {
   return m;
 }
 FR.mk = mk;
-const SPH = () => G('sph', () => new THREE.SphereGeometry(1, 14, 10));
+// Curve detail: the game uses few sides (units are ~60 px tall on a phone); the Designer sets FR.detail = 1.6 for its close-up
+const DET = FR.detail || 1, sd = n => Math.max(3, Math.round(n * DET));
+const SPH = () => G('sph', () => new THREE.SphereGeometry(1, sd(10), sd(7)));
 const LSPH = () => G('lsph', () => new THREE.SphereGeometry(1, 8, 6));
-const HEMI = () => G('hemi', () => new THREE.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2));
-const CYL = () => G('cyl', () => new THREE.CylinderGeometry(1, 1, 1, 12));
+const HEMI = () => G('hemi', () => new THREE.SphereGeometry(1, sd(10), sd(4), 0, Math.PI * 2, 0, Math.PI / 2));
+const CYL = () => G('cyl', () => new THREE.CylinderGeometry(1, 1, 1, sd(10)));
 const BOX = () => G('box', () => new THREE.BoxGeometry(1, 1, 1));
-const CONE = () => G('cone', () => new THREE.ConeGeometry(1, 1, 12));
+const CONE = () => G('cone', () => new THREE.ConeGeometry(1, 1, sd(8)));
 const PYR = () => G('pyr', () => new THREE.ConeGeometry(1, 1, 4));
-const TOR = () => G('tor', () => new THREE.TorusGeometry(1, 0.08, 6, 24));
+const TOR = () => G('tor', () => new THREE.TorusGeometry(1, 0.08, sd(5), sd(18)));
 
 // Darken (k<1) or lighten (k>1) a hex colour
 function shade(hex, k) { const c = new THREE.Color(hex); c.multiplyScalar(k); c.r = Math.min(1, c.r); c.g = Math.min(1, c.g); c.b = Math.min(1, c.b); return '#' + c.getHexString(); }
@@ -50,7 +52,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 function seg(g, a, b, r1, r2, mat) {
   const A = new THREE.Vector3(a[0], a[1], a[2]), B = new THREE.Vector3(b[0], b[1], b[2]), d = B.clone().sub(A), len = d.length();
   const k = Math.round(r2 / r1 * 20) / 20;
-  const m = new THREE.Mesh(G('seg' + k, () => new THREE.CylinderGeometry(k, 1, 1, 10, 1)), mat);
+  const m = new THREE.Mesh(G('seg' + k, () => new THREE.CylinderGeometry(k, 1, 1, sd(7), 1)), mat);
   m.position.copy(A).add(B).multiplyScalar(0.5);
   m.scale.set(r1, len, r1);
   m.quaternion.setFromUnitVectors(UP, d.normalize());
@@ -59,8 +61,8 @@ function seg(g, a, b, r1, r2, mat) {
   return m;
 }
 const ball = (g, p, r, mat, s) => mk(g, SPH(), mat, p, s ? [r * s[0], r * s[1], r * s[2]] : [r, r, r]);
-const lathe = (key, pts, n) => G(key, () => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), n || 16));
-const tube = (key, pts, r, n) => G(key, () => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], p[1], p[2]))), n || 18, r, 7, false));
+const lathe = (key, pts, n) => G(key, () => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), sd(n || 10)));
+const tube = (key, pts, r, n) => G(key, () => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], p[1], p[2]))), sd(n || 12), r, sd(5), false));
 
 // ── Styles ──
 // Base look of each civilization (colours + default gear).
@@ -725,7 +727,7 @@ function bake(group) {
   const m4 = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3();
   let n = 0;
   const parts = [];
-  group.traverse(o => {
+  group.traverseVisible(o => {
     if (!o.isMesh) return;
     const src = o.geometry, geo = src.index ? (src.userData.ni || (src.userData.ni = src.toNonIndexed())) : src;
     parts.push([o, geo]); n += geo.attributes.position.count;
@@ -749,24 +751,52 @@ function bake(group) {
   return out;
 }
 
+// One mesh for a whole static model (city, resource): one draw call instead of one per part
+const staticMat = new THREE.MeshToonMaterial({ color: '#ffffff', vertexColors: true, gradientMap: ramp, side: THREE.DoubleSide });
+// Merged shapes are cached by what they look like, so a map rebuild reuses them instead of merging again
+const staticGeo = new Map();
+function bakeStatic(key, make) {
+  let geo = staticGeo.get(key);
+  if (!geo) { geo = bake(make()); staticGeo.set(key, geo); }
+  const m = new THREE.Mesh(geo, staticMat);
+  m.castShadow = true;
+  return m;
+}
+// Join two baked geometries
+function joinGeo(a, b) {
+  const out = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal', 'color']) {
+    const A = a.attributes[k].array, B = b.attributes[k].array, arr = new Float32Array(A.length + B.length);
+    arr.set(A); arr.set(B, A.length);
+    out.setAttribute(k, new THREE.BufferAttribute(arr, 3));
+  }
+  out.computeBoundingSphere();
+  return out;
+}
+
 // outline: ink width (fraction of distance). The map uses a thin line, the Workshop a thicker one.
 FR.buildUnitModel = function (type, civ, team, styleOverride, outline) {
   const st = styleOverride ? sanitize(civ, type, Object.assign(FR.defaultStyle(civ, type), styleOverride)) : FR.getStyle(civ, type), D = U[type];
   const root = new THREE.Group();
-  const base = mk(root, CYL(), T(shade(team, 0.6)), [0, 0.012, 0], [0.25, 0.024, 0.25]);
-  base.castShadow = false;
-  mk(root, TOR(), T(team), [0, 0.026, 0], [0.26, 0.26, 0.5], [Math.PI / 2, 0, 0]).castShadow = false;
+  // Team-colour base disc and ring (not on boats); merged into the body mesh but left out of the ink outline
+  const baseG = new THREE.Group();
+  if (type !== 'galley') {
+    mk(baseG, CYL(), T(shade(team, 0.6)), [0, 0.012, 0], [0.25, 0.024, 0.25]);
+    mk(baseG, TOR(), T(team), [0, 0.026, 0], [0.26, 0.26, 0.5], [Math.PI / 2, 0, 0]);
+  }
   const raw = new THREE.Group();
   if (type === 'catapult') catapult(raw, st, team);
-  else if (type === 'galley') { base.visible = false; root.children[1].visible = false; galley(raw, st, team); }
+  else if (type === 'galley') galley(raw, st, team);
   else if (type === 'chariot') { chariot(raw, st); const f = figure(st, 'stand'); f.position.set(0, 0.12, -0.12); f.scale.setScalar(0.8); raw.add(f); }
   else if (D && D.mounted) { horse(raw, st); const f = figure(st, 'ride'); f.position.set(0, 0.385 - 0.3 * st.height * 0.85, -0.02); f.scale.setScalar(0.85); raw.add(f); }
   else raw.add(figure(st, 'stand'));
   const geo = bake(raw);
   const body = new THREE.Group(); root.add(body);
-  const mesh = new THREE.Mesh(geo, unitMat); mesh.castShadow = true; mesh.userData.baked = true; body.add(mesh);
+  const mesh = new THREE.Mesh(baseG.children.length ? joinGeo(bake(baseG), geo) : geo, unitMat);
+  mesh.castShadow = true; mesh.userData.baked = true; body.add(mesh);
   const ink = new THREE.Mesh(geo, FR.outlineMat(outline || 0.0011)); body.add(ink);
-  root.userData.body = body;
+  if (mesh.geometry !== geo) ink.userData.baked = true;
+  Object.assign(root.userData, { body, mesh, ink });
   return root;
 };
 // Free the merged geometry of a model that is no longer used
@@ -803,7 +833,10 @@ function landmark(g, civ) {
 }
 const HOUSE_SPOTS = [[0.28, 0.18], [-0.3, 0.16], [0.02, 0.36], [0.34, -0.14], [-0.34, -0.16], [-0.08, 0.06]];
 
-FR.buildCityModel = function (c, civ, team, harborDir) {
+FR.buildCityModel = (c, civ, team, harborDir) => bakeStatic(
+  ['city', c.owner < 0 ? '-' : civ, c.level, !!c.walls, !!c.capital, c.harbor ? harborDir : '', team].join('|'),
+  () => cityParts(c, civ, team, harborDir));
+function cityParts(c, civ, team, harborDir) {
   const g = new THREE.Group();
   const neutral = c.owner < 0;
   const n = neutral ? 2 : Math.min(c.level + 1, 6);
@@ -826,10 +859,11 @@ FR.buildCityModel = function (c, civ, team, harborDir) {
     mk(d, CYL(), T('#4a3220'), [0.08, 0.1, 1.0], [0.015, 0.2, 0.015]);
   }
   return g;
-};
+}
 
 // ── Resources & improvements ──
-FR.buildResourceModel = function (res, improved, team) {
+FR.buildResourceModel = (res, improved, team) => bakeStatic(['res', res, !!improved, team || ''].join('|'), () => resourceParts(res, improved, team));
+function resourceParts(res, improved, team) {
   const g = new THREE.Group();
   const R = (x, z, f) => { const p = new THREE.Group(); p.position.set(x, 0, z); g.add(p); f(p); };
   if (!improved) {
@@ -860,5 +894,5 @@ FR.buildResourceModel = function (res, improved, team) {
   }
   if (team) mk(g, CYL(), T(team), [-0.25, 0.18, 0.2], [0.006, 0.36, 0.006]);
   return g;
-};
+}
 })();

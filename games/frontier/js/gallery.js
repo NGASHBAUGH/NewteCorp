@@ -50,7 +50,7 @@ function shoot(model, size, mode) {
   ground.visible = !sil;
   scene.background.set(sil ? '#ffffff' : '#8f8d86');
   scene.overrideMaterial = sil ? black : null;
-  model.children[0].visible = model.children[1].visible = !sil && model.userData.baseShown;   // base disc and ring
+  model.userData.mesh.visible = !sil;   // the silhouette uses the figure-only outline geometry, so the base disc is left out
   renderer.render(scene, camera);
   const c = document.createElement('canvas');
   c.width = Math.round(size.w * PR); c.height = Math.round(size.h * PR);
@@ -76,7 +76,6 @@ for (const civ of FR.CIV_ORDER) {
   models[civ] = FR.roster(civ).map(type => {
     const m = FR.buildUnitModel(type, civ, FR.CIVS[civ].color);
     m.scale.setScalar(UNIT_SCALE);
-    m.userData.baseShown = m.children[0].visible;
     return { type, m };
   });
 }
