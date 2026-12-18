@@ -1,0 +1,54 @@
+{
+  "phone-4x-throttle-painted": {
+    "frames": 60,
+    "avgMs": 30.39,
+    "p95Ms": 34.1,
+    "maxMs": 41.2,
+    "calls": 615,
+    "tris": 909279,
+    "staticMs": 16.9,
+    "units": 44,
+    "pixelRatio": 1.6,
+    "painterly": true,
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Laptop GPU (0x000024DD) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  },
+  "phone-4x-throttle-plain": {
+    "frames": 60,
+    "avgMs": 29.11,
+    "p95Ms": 34.1,
+    "maxMs": 57.7,
+    "calls": 614,
+    "tris": 909278,
+    "staticMs": 14,
+    "units": 44,
+    "pixelRatio": 1.6,
+    "painterly": false,
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Laptop GPU (0x000024DD) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  },
+  "desktop-painted": {
+    "frames": 60,
+    "avgMs": 11.86,
+    "p95Ms": 17.4,
+    "maxMs": 103.5,
+    "calls": 634,
+    "tris": 1013941,
+    "staticMs": 3.4,
+    "units": 44,
+    "pixelRatio": 1,
+    "painterly": true,
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Laptop GPU (0x000024DD) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  },
+  "desktop-plain": {
+    "frames": 60,
+    "avgMs": 16.12,
+    "p95Ms": 16.9,
+    "maxMs": 17.1,
+    "calls": 633,
+    "tris": 1013940,
+    "staticMs": 2.3,
+    "units": 44,
+    "pixelRatio": 1,
+    "painterly": false,
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Laptop GPU (0x000024DD) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  }
+}
