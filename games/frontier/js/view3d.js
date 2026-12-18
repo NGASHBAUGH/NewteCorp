@@ -25,7 +25,8 @@ if (V.debug) {
 
 // ── Renderer, scene, camera ──
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.info.autoReset = false;   // reset once per frame so the counts cover the scene and the post pass
+renderer.info.autoReset = false;
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // r128 look: no output conversion   // reset once per frame so the counts cover the scene and the post pass
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
@@ -35,13 +36,14 @@ const camera = new THREE.PerspectiveCamera(30, 1, 0.5, 200);
 const cam = { target: new THREE.Vector3(), dist: 16, pitch: 0.8 };
 V.camera = camera; V.scene = scene; V.renderer = renderer;
 
-scene.add(new THREE.HemisphereLight('#ffeacc', '#3d3560', 0.42));
-const sun = new THREE.DirectionalLight('#ffd6a0', 0.72);
+const LI = window.FR_LIGHT || 1;   // r155+ light units: π matches r128's brightness
+scene.add(new THREE.HemisphereLight('#ffeacc', '#3d3560', 0.42 * LI));
+const sun = new THREE.DirectionalLight('#ffd6a0', 0.72 * LI);
 sun.castShadow = true;
 sun.shadow.mapSize.set(COARSE ? 1024 : 2048, COARSE ? 1024 : 2048);
 sun.shadow.bias = -0.0015;
 scene.add(sun, sun.target);
-const rim = new THREE.DirectionalLight('#5fd3e0', 0.28);
+const rim = new THREE.DirectionalLight('#5fd3e0', 0.28 * LI);
 scene.add(rim, rim.target);
 
 const ocean = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), FR.toon('#2a6d9e'));

@@ -18,16 +18,18 @@ const SIZES = {
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(PR);
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#8f8d86');
 // Same lights as the map (view3d.js), with the sun in the same direction relative to the unit
-scene.add(new THREE.HemisphereLight('#ffeacc', '#3d3560', 0.42));
-const sun = new THREE.DirectionalLight('#ffd6a0', 0.72);
+const LI = window.FR_LIGHT || 1;   // r155+ light units: π matches r128's brightness
+scene.add(new THREE.HemisphereLight('#ffeacc', '#3d3560', 0.42 * LI));
+const sun = new THREE.DirectionalLight('#ffd6a0', 0.72 * LI);
 sun.position.set(-10, 22, 14); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0015;
 Object.assign(sun.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: 1, far: 60 });
 scene.add(sun, sun.target);
-const rim = new THREE.DirectionalLight('#5fd3e0', 0.28); rim.position.set(12, 10, -14); scene.add(rim, rim.target);
+const rim = new THREE.DirectionalLight('#5fd3e0', 0.28 * LI); rim.position.set(12, 10, -14); scene.add(rim, rim.target);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), FR.toon('#8f8d86'));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 const camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 200);

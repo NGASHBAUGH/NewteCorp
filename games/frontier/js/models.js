@@ -8,7 +8,8 @@ const FR = window.FR, U = FR.UNITS;
 
 // ── Toon materials (shared ramp gives the painted, banded shading) ──
 const ramp = (() => {
-  const t = new THREE.DataTexture(new Uint8Array([80, 140, 200, 255]), 4, 1, THREE.LuminanceFormat);
+  const t = new THREE.DataTexture(new Uint8Array([80, 140, 200, 255]), 4, 1, THREE.RedFormat);
+  t.colorSpace = THREE.NoColorSpace;
   t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true;
   return t;
 })();

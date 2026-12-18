@@ -14,16 +14,18 @@ let renderer, scene, camera, model, raf = 0, angle = 0.5, spin = true, drag = nu
 
 // ── 3D preview ──
 function initGL() {
+  const LI = window.FR_LIGHT || 1;   // r155+ light units
   const cv = $('ws-canvas');
   renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
-  scene.add(new THREE.HemisphereLight('#ffeacc', '#3d3560', 0.45));
-  const key = new THREE.DirectionalLight('#ffd6a0', 0.75); key.position.set(-2, 4, 3); key.castShadow = true;
+  scene.add(new THREE.HemisphereLight('#ffeacc', '#3d3560', 0.45 * LI));
+  const key = new THREE.DirectionalLight('#ffd6a0', 0.75 * LI); key.position.set(-2, 4, 3); key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5 });
-  const rim = new THREE.DirectionalLight('#5fd3e0', 0.35); rim.position.set(2.5, 2, -3);
+  const rim = new THREE.DirectionalLight('#5fd3e0', 0.35 * LI); rim.position.set(2.5, 2, -3);
   scene.add(key, rim);
   const ground = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1, 0.12, 6), FR.toon('#9cbf55'));
   ground.position.y = -0.06; ground.receiveShadow = true; scene.add(ground);
