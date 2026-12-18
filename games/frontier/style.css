@@ -49,9 +49,17 @@ canvas#map { position: fixed; inset: 0; width: 100%; height: 100%; display: bloc
 .toast.bad { border-left-color: var(--bad); }
 .toast.out { opacity: 0; transform: translateY(-6px); }
 @keyframes tin { from { opacity: 0; transform: translateY(-8px); } }
+/* Red-figure pottery: terracotta on black glaze, framed by a Greek key (meander) */
+:root {
+  --glaze: #1b130f; --clay: #c8643a; --clay-light: #e9a173;
+  --meander: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M0 11H12M1 11V1H9V7H5V5' fill='none' stroke='%23c8643a' stroke-width='2'/%3E%3C/svg%3E");
+  --serif: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+}
 #banner {
   position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 6;
-  background: var(--card); border: 1px solid var(--line); padding: 12px 18px; border-radius: 14px; font-size: 15px;
+  color: #f3dcc2; font-family: var(--serif); font-size: 16px; letter-spacing: .02em; white-space: nowrap;
+  background: var(--meander) left top / 12px 12px repeat-x, var(--meander) left bottom / 12px 12px repeat-x, var(--glaze);
+  border: 2px solid var(--clay); padding: 22px 22px; border-radius: 6px;
   box-shadow: 0 10px 30px rgba(0,0,0,.45); pointer-events: none;
 }
 .tag { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; }
@@ -116,6 +124,15 @@ canvas#map { position: fixed; inset: 0; width: 100%; height: 100%; display: bloc
 @media (min-width: 700px) { #modal { align-items: center; } .sheet { border-radius: 22px; } }
 @keyframes up { from { transform: translateY(30px); opacity: .5; } }
 .sheet h2 { margin: 0 0 6px; font-size: 22px; }
+.sheet h2::after { content: ""; display: block; height: 8px; margin-top: 8px; background: var(--meander) left center / 8px 8px repeat-x; opacity: .8; }
+.sheet.pottery {
+  text-align: center; color: #f3dcc2; border: 3px solid var(--clay); padding-top: 34px;
+  background: var(--meander) left top 6px / 14px 14px repeat-x, var(--meander) left bottom 6px / 14px 14px repeat-x, radial-gradient(ellipse at 50% 30%, #2c1e17, var(--glaze) 70%);
+}
+.sheet.pottery h2 { font-family: var(--serif); font-size: 28px; color: var(--clay-light); letter-spacing: .03em; }
+.sheet.pottery h2::after { width: 60%; margin: 10px auto 0; height: 10px; background-size: 10px 10px; }
+.sheet.pottery .scores { margin: 10px auto; }
+.sheet.pottery .muted { color: #d8bfa6; }
 .close { position: absolute; top: 12px; right: 12px; width: 38px; height: 38px; border-radius: 50%; border: none; background: rgba(255,255,255,.08); font-size: 16px; }
 .techs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
 .tech {

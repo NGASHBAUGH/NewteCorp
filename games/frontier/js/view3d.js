@@ -61,6 +61,28 @@ scene.add(rim, rim.target);
 const HEIGHT = FR.TILE_H;   // terrain heights (terrain.js)
 V.tilePos = FR.tileXZ;
 V.tileTop = (s, i, ex) => ex === false ? HEIGHT.fog : HEIGHT[s.tiles[i].t];
+// Border ribbon: a Greek key (meander) drawn from the ribbon's UVs, team colour on a pale ground.
+// It fades to a plain team-colour band as the camera pulls back to game zoom, where the key would be sub-pixel.
+const borderUniforms = { uDetail: { value: 0 } };
+const borderMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+borderMat.onBeforeCompile = sh => {
+  sh.uniforms.uDetail = borderUniforms.uDetail;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 bandUv;\nvarying vec2 vBand;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBand = bandUv;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec2 vBand; uniform float uDetail;
+// 6x6 cell key, one row per int (bit x = column x): a base line with a squared spiral rising from it
+float meander(vec2 b) {
+  int x = int(mod(floor(b.x * 6.0), 6.0)), y = int(clamp(floor(b.y * 6.0), 0.0, 5.0));
+  int rows[6] = int[6](63, 1, 29, 21, 17, 31);
+  return float((rows[y] >> x) & 1);
+}`).replace('#include <color_fragment>', `#include <color_fragment>
+if (uDetail > 0.0) {
+  float k = meander(vec2(vBand.x, 1.0 - vBand.y) * vec2(1.0, 0.86) + vec2(0.0, 0.07));
+  vec3 field = mix(diffuseColor.rgb, vec3(0.96, 0.92, 0.82), 0.62);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(field, diffuseColor.rgb * 0.85, k), uDetail);
+}`);
+};
 const CORN = [];
 for (let k = 0; k < 6; k++) { const a = Math.PI / 180 * (60 * k - 30); CORN.push([Math.cos(a), Math.sin(a)]); }
 function thash(i) { let n = Math.imul(i + 1, 2654435761); n ^= n >>> 15; n = Math.imul(n, 2246822519); n ^= n >>> 13; return (n >>> 0) / 4294967296; }
@@ -117,7 +139,7 @@ function syncChunks(s) {
 
 function buildStatic(s) {
   const g = FR.geo(s.W, s.H), ex = s.players[s.human].explored;
-  if (staticGroup) { scene.remove(staticGroup); staticGroup.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.userData.ownGeo) { o.geometry.dispose(); o.material.dispose(); } }); }
+  if (staticGroup) { scene.remove(staticGroup); staticGroup.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.userData.ownGeo) { o.geometry.dispose(); if (!o.userData.sharedMat) o.material.dispose(); } }); }
   staticGroup = new THREE.Group(); scene.add(staticGroup);
   const key = s.W + 'x' + s.H;
   if (!tiles || mapKey !== key) {
@@ -176,8 +198,8 @@ function buildStatic(s) {
     staticGroup.add(m);
   }
 
-  // Territory borders: ribbons along edges where ownership changes
-  const pos = [], cols = [];
+  // Territory borders: ribbons along edges where ownership changes, carrying a Greek key (see borderMat)
+  const pos = [], cols = [], buv = [];
   for (let i = 0; i < g.N; i++) {
     if (!ex[i]) continue;
     const o = FR.terrOwner(s, i);
@@ -189,15 +211,19 @@ function buildStatic(s) {
       if (n >= 0 && FR.terrOwner(s, n) === o) continue;
       const a = CORN[k], b = CORN[(k + 1) % 6], r1 = 0.94, r2 = 0.82;
       const q = [[x + a[0] * r1, z + a[1] * r1], [x + b[0] * r1, z + b[1] * r1], [x + b[0] * r2, z + b[1] * r2], [x + a[0] * r2, z + a[1] * r2]];
-      [0, 1, 2, 0, 2, 3].forEach(v => { pos.push(q[v][0], y, q[v][1]); cols.push(tmpC.r, tmpC.g, tmpC.b); });
+      // u: distance along the edge in band widths, v: 0 on the outer side, 1 on the inner
+      const ex = q[1][0] - q[0][0], ez = q[1][1] - q[0][1], el = Math.hypot(ex, ez), BW = (r1 - r2) * 0.866;
+      const uv = q.map(([px, pz], v) => [((px - q[0][0]) * ex + (pz - q[0][1]) * ez) / el / BW, v < 2 ? 0 : 1]);
+      [0, 1, 2, 0, 2, 3].forEach(v => { pos.push(q[v][0], y, q[v][1]); cols.push(tmpC.r, tmpC.g, tmpC.b); buv.push(uv[v][0], uv[v][1]); });
     }
   }
   if (pos.length) {
     const bg = new THREE.BufferGeometry();
     bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     bg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-    const bm = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-    bm.userData.ownGeo = true;
+    bg.setAttribute('bandUv', new THREE.Float32BufferAttribute(buv, 2));
+    const bm = new THREE.Mesh(bg, borderMat);
+    bm.userData.ownGeo = true; bm.userData.sharedMat = true;
     staticGroup.add(bm);
   }
 
@@ -437,7 +463,8 @@ function updateCamera() {
   // Haze and effects follow the zoom: distant tiles fade into the haze; tilt-shift only when close
   scene.fog.near = cam.dist * 0.95; scene.fog.far = cam.dist * 2.6;
   const u = compMat.uniforms;
-  u.tilt.value = Math.max(0, Math.min(1, (20 - cam.dist) / 9)); u.inkNear.value = cam.dist * 1.05; u.inkFar.value = cam.dist * 2;
+  u.tilt.value = Math.max(0, Math.min(1, (20 - cam.dist) / 9));
+  borderUniforms.uDetail.value = Math.max(0, Math.min(1, (24 - cam.dist) / 8)); u.inkNear.value = cam.dist * 1.05; u.inkFar.value = cam.dist * 2;
 }
 
 // Shadows cover only the ground the camera sees (crisper than the whole map); refit when the view moves a lot

@@ -315,6 +315,7 @@ function reportAI(evs, p) {
   }
 }
 
+ui.checkOver = () => checkOver();   // also used by the screenshot tests
 function checkOver() {
   const s = ui.s;
   if (!s || !s.over || ui.shownOver) return;
@@ -328,11 +329,13 @@ function checkOver() {
   openModal(`<h2>${title}</h2><p class="muted">${sub}</p>
     <table class="scores">${ranks.map((r, k) => `<tr class="${r.p.id === s.human ? 'me' : ''}"><td>${k + 1}</td><td>${tribeTag(s, r.p.id)}</td><td>${r.p.alive ? r.sc : 'Fallen'}</td></tr>`).join('')}</table>
     <p class="muted small">Map seed: <code>${esc(s.seed)}</code></p>
-    <div class="row"><button class="btn primary" data-m="new">New Game</button></div>`, false);
+    <div class="row"><button class="btn primary" data-m="new">New Game</button></div>`, false, 'pottery');
 }
 
 // ── Modals ──
-function openModal(html, closable) {
+// cls: extra look for the sheet ('pottery' = the red-figure victory card)
+function openModal(html, closable, cls) {
+  $('modal-body').className = 'sheet' + (cls ? ' ' + cls : '');
   ui.modalLocked = closable === false;
   $('modal-body').innerHTML = html + (closable !== false ? '<button class="close" data-m="close" aria-label="Close">✕</button>' : '');
   $('modal').classList.remove('hidden');

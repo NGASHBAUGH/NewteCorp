@@ -830,8 +830,8 @@ FR.buildUnitModel = function (type, civ, team, styleOverride, outline, rank) {
 FR.disposeUnitModel = m => m.traverse(o => { if (o.userData.baked) o.geometry.dispose(); });
 
 // ── Cities ──
-function house(g, civ, x, z, s) {
-  const p = new THREE.Group(); p.position.set(x, 0, z); p.scale.setScalar(s); g.add(p);
+function house(g, civ, x, z, s, rot) {
+  const p = new THREE.Group(); p.position.set(x, 0, z); p.scale.setScalar(s); p.rotation.y = rot || 0; g.add(p);
   if (civ === 'romans') { mk(p, BOX(), T('#efe2c4'), [0, 0.07, 0], [0.16, 0.14, 0.14]); mk(p, PYR(), T('#b5532e'), [0, 0.18, 0], [0.13, 0.09, 0.12], [0, Math.PI / 4, 0]); }
   else if (civ === 'greeks') { mk(p, BOX(), T('#f4f1ea'), [0, 0.07, 0], [0.16, 0.14, 0.14]); mk(p, PYR(), T('#c26a3d'), [0, 0.17, 0], [0.13, 0.07, 0.12], [0, Math.PI / 4, 0]); }
   else if (civ === 'egyptians') { mk(p, BOX(), T('#e2c48e'), [0, 0.08, 0], [0.17, 0.16, 0.15]); mk(p, BOX(), T('#cfae73'), [0, 0.17, 0], [0.18, 0.02, 0.16]); mk(p, BOX(), T('#2c5fb3'), [0, 0.1, 0.076], [0.05, 0.08, 0.005]); }
@@ -858,20 +858,92 @@ function landmark(g, civ) {
     mk(p, SPH(), T('#e2b84a'), [0, 0.36, 0], [0.025, 0.025, 0.025]);
   }
 }
-const HOUSE_SPOTS = [[0.28, 0.18], [-0.3, 0.16], [0.02, 0.36], [0.34, -0.14], [-0.34, -0.16], [-0.08, 0.06]];
-
-FR.buildCityModel = (c, civ, team, harborDir) => bakeStatic(
-  ['city', c.owner < 0 ? '-' : civ, c.level, !!c.walls, !!c.capital, c.harbor ? harborDir : '', team].join('|'),
-  () => cityParts(c, civ, team, harborDir));
+// City grammar: each civ lays its town out its own way, seeded by the city id so a city keeps its look,
+// and grows with its level. Walls, harbour, capital landmark and a terracotta banner in team colour.
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function column(g, x, z, h, mat) { mk(g, CYL(), mat, [x, h / 2, z], [0.018, h, 0.018]); mk(g, BOX(), mat, [x, h + 0.008, z], [0.04, 0.016, 0.04]); }
+function palm(g, x, z, r) {
+  seg(g, [x, 0, z], [x + 0.02, 0.22, z], 0.012, 0.009, T('#8a6a3c'));
+  for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 + r; mk(g, CONE(), T('#4f8f3a'), [x + 0.02 + Math.sin(a) * 0.05, 0.21, z + Math.cos(a) * 0.05], [0.025, 0.11, 0.012], [Math.PI / 2 - 0.5, a, 0]); }
+}
+// Candidate house spots, best first, for each civ's layout
+function citySpots(civ, R) {
+  const out = [];
+  if (civ === 'romans') {                                   // orthogonal grid around the forum
+    for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) out.push([i * 0.19 + (R() - 0.5) * 0.02, j * 0.19 + (R() - 0.5) * 0.02, 0]);
+  } else if (civ === 'egyptians') {                         // rows along the river axis
+    for (let j = -3; j <= 3; j++) for (const i of [-1, 1, -2, 2]) out.push([i * 0.17 + (R() - 0.5) * 0.03, j * 0.18 + (R() - 0.5) * 0.04, 0]);
+  } else if (civ === 'persians') {                          // rings around a garden court
+    for (const [r, n] of [[0.32, 7], [0.52, 11]]) { const o = R() * 6; for (let k = 0; k < n; k++) { const a = o + k / n * Math.PI * 2; out.push([Math.sin(a) * r, Math.cos(a) * r, -a]); } }
+  } else {                                                  // Greeks and villages: scattered up the hillside
+    for (let k = 0; k < 40; k++) { const a = R() * Math.PI * 2, r = 0.18 + Math.sqrt(R()) * 0.42; out.push([Math.sin(a) * r, Math.cos(a) * r, (R() - 0.5) * 1.2]); }
+  }
+  out.forEach(o => { o[3] = Math.hypot(o[0], o[1]) + (R() - 0.5) * 0.12; });   // near the centre first, a little shuffled
+  return out.sort((a, b) => a[3] - b[3]);
+}
 function cityParts(c, civ, team, harborDir) {
   const g = new THREE.Group();
-  const neutral = c.owner < 0;
-  const n = neutral ? 2 : Math.min(c.level + 1, 6);
-  for (let k = 0; k < n; k++) house(g, neutral ? null : civ, HOUSE_SPOTS[k][0], HOUSE_SPOTS[k][1], 0.9 + (k % 2) * 0.15);
+  const neutral = c.owner < 0, L = Math.min(c.level, 8), R = rng((c.id + 1) * 7919 + (civ || 'v').length * 31);
+  const keep = [];                                          // reserved circles [x, z, r]
+  const free = (x, z, r) => Math.hypot(x, z) < 0.64 && keep.every(([a, b, q]) => Math.hypot(x - a, z - b) > q + r);
+  if (!neutral && c.capital) keep.push([0, -0.22, 0.3]);
+  if (!neutral) keep.push([0.48, -0.2, 0.08]);              // banner
+  if (c.harbor && harborDir != null) keep.push([Math.sin(harborDir) * 0.55, Math.cos(harborDir) * 0.55, 0.16]);
+  const big = !neutral && L >= 3, bigger = !neutral && L >= 5;
+  // Civic buildings that appear as the city grows
+  if (big) {
+    if (civ === 'romans') {                                 // forum: paved square with a colonnade
+      const fx = c.capital ? 0.18 : 0, fz = c.capital ? 0.2 : 0;
+      mk(g, BOX(), T('#d9cfb8'), [fx, 0.008, fz], [0.3, 0.016, 0.24]);
+      for (let k = -2; k <= 2; k++) column(g, fx + k * 0.065, fz - 0.1, 0.12, T('#f2ead8'));
+      keep.push([fx, fz, 0.2]);
+    } else if (civ === 'greeks') {                          // stoa: long roofed colonnade
+      const a = R() * Math.PI, x = Math.sin(a) * 0.3, z = Math.cos(a) * 0.3 + (c.capital ? 0.12 : 0), p = new THREE.Group(); p.position.set(x, 0, z); p.rotation.y = a; g.add(p);
+      for (let k = -3; k <= 3; k++) column(p, k * 0.05, 0.04, 0.1, T('#ffffff'));
+      mk(p, BOX(), T('#f4f1ea'), [0, 0.115, 0], [0.38, 0.03, 0.14]); mk(p, BOX(), T('#c26a3d'), [0, 0.14, 0], [0.4, 0.02, 0.16]);
+      keep.push([x, z, 0.22]);
+    } else if (civ === 'egyptians') {                       // pair of obelisks
+      [-1, 1].forEach(sd => { mk(g, BOX(), T('#e6cf9a'), [sd * 0.1, 0.12, 0.3], [0.035, 0.24, 0.035]); mk(g, PYR(), T('#f2d36b'), [sd * 0.1, 0.26, 0.3], [0.03, 0.04, 0.03], [0, Math.PI / 4, 0]); });
+      keep.push([0, 0.3, 0.16]);
+    } else if (civ === 'persians') {                        // paradise garden with a pool
+      mk(g, BOX(), T('#6aa84f'), [0, 0.006, c.capital ? 0.18 : 0], [0.26, 0.012, 0.26]);
+      mk(g, BOX(), T('#3a8fc0'), [0, 0.014, c.capital ? 0.18 : 0], [0.08, 0.008, 0.2]);
+      keep.push([0, c.capital ? 0.18 : 0, 0.18]);
+    }
+  }
+  if (bigger) {
+    if (civ === 'romans') {                                 // aqueduct arches along one edge
+      const a = R() * Math.PI * 2, p = new THREE.Group(); p.position.set(Math.sin(a) * 0.56, 0, Math.cos(a) * 0.56); p.rotation.y = a + Math.PI / 2; g.add(p);
+      for (let k = -2; k <= 2; k++) mk(p, BOX(), T('#cdbf9f'), [k * 0.08, 0.09, 0], [0.025, 0.18, 0.04]);
+      mk(p, BOX(), T('#cdbf9f'), [0, 0.19, 0], [0.38, 0.03, 0.045]);
+    } else if (civ === 'greeks') {                          // theatre cut into the slope
+      const a = R() * Math.PI * 2, x = Math.sin(a) * 0.42, z = Math.cos(a) * 0.42;
+      if (free(x, z, 0.12)) { for (let k = 0; k < 3; k++) mk(g, G('theatre' + k, () => new THREE.TorusGeometry(0.06 + k * 0.03, 0.014, 3, 10, Math.PI)), T('#ece6d8'), [x, 0.015 + k * 0.022, z], [1, 1, 1], [-Math.PI / 2, 0, a]); keep.push([x, z, 0.14]); }
+    } else if (civ === 'egyptians') {
+      for (let k = 0; k < 3; k++) { const a = R() * Math.PI * 2, r = 0.5 + R() * 0.12; palm(g, Math.sin(a) * r, Math.cos(a) * r, R()); }
+    } else if (civ === 'persians') {                        // gate towers
+      const a = R() * Math.PI * 2;
+      [-1, 1].forEach(sd => { const b = a + sd * 0.25; mk(g, BOX(), T('#d8c49a'), [Math.sin(b) * 0.56, 0.12, Math.cos(b) * 0.56], [0.07, 0.24, 0.07], [0, b, 0]); mk(g, BOX(), T('#3aa6a0'), [Math.sin(b) * 0.56, 0.25, Math.cos(b) * 0.56], [0.08, 0.02, 0.08], [0, b, 0]); });
+    }
+  }
+  // Houses
+  const n = neutral ? 2 : Math.min(2 + L * 2, 14);
+  let placed = 0;
+  for (const [x, z, rot] of citySpots(neutral ? null : civ, R)) {
+    if (placed >= n) break;
+    const sc = 0.78 + R() * 0.3;
+    if (!free(x, z, 0.085 * sc)) continue;
+    house(g, neutral ? null : civ, x, z, sc, civ === 'romans' ? 0 : rot);
+    keep.push([x, z, 0.085 * sc]); placed++;
+  }
   if (!neutral && c.capital) landmark(g, civ);
-  if (!neutral) {
-    mk(g, CYL(), T('#4a3220'), [0.5, 0.2, -0.2], [0.012, 0.4, 0.012]);
-    mk(g, BOX(), T(team, true), [0.58, 0.34, -0.2], [0.16, 0.1, 0.008]);
+  if (!neutral) {                                           // terracotta banner in team colour
+    const tc = T('#b5532e');
+    mk(g, CYL(), tc, [0.48, 0.22, -0.2], [0.014, 0.44, 0.014]);
+    mk(g, SPH(), tc, [0.48, 0.45, -0.2], [0.025, 0.025, 0.025]);
+    mk(g, BOX(), tc, [0.565, 0.385, -0.2], [0.18, 0.016, 0.012]);
+    mk(g, BOX(), T(team, true), [0.565, 0.32, -0.2], [0.16, 0.12, 0.008]);
+    mk(g, BOX(), tc, [0.565, 0.255, -0.2], [0.17, 0.014, 0.012]);
   }
   if (c.walls) {
     for (let k = 0; k < 6; k++) {
@@ -887,6 +959,9 @@ function cityParts(c, civ, team, harborDir) {
   }
   return g;
 }
+FR.buildCityModel = (c, civ, team, harborDir) => bakeStatic(
+  ['city', c.id, c.owner < 0 ? '-' : civ, Math.min(c.level, 8), !!c.walls, !!c.capital, c.harbor ? harborDir : '', team].join('|'),
+  () => cityParts(c, civ, team, harborDir));
 
 // ── Resources & improvements ──
 FR.buildResourceModel = (res, improved, team) => bakeStatic(['res', res, !!improved, team || ''].join('|'), () => resourceParts(res, improved, team));
