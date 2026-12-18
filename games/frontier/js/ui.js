@@ -15,7 +15,7 @@ const myTurn = () => ui.s && !ui.s.over && ui.s.cur === ui.s.human && !ui.busy;
 const r1 = n => Math.round(n * 10) / 10;
 
 // ── Save / load ──
-function save() { try { if (ui.s) localStorage.setItem(SAVE_KEY, JSON.stringify(ui.s)); } catch (e) { /* storage full or blocked */ } }
+function save() { if (ui.test) return; try { if (ui.s) localStorage.setItem(SAVE_KEY, JSON.stringify(ui.s)); } catch (e) { /* storage full or blocked */ } }
 function loadSave() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
@@ -319,7 +319,7 @@ function checkOver() {
   const s = ui.s;
   if (!s || !s.over || ui.shownOver) return;
   ui.shownOver = true;
-  localStorage.removeItem(SAVE_KEY);
+  if (!ui.test) localStorage.removeItem(SAVE_KEY);
   const win = s.winner === s.human;
   const ranks = s.players.map(p => ({ p, sc: FR.score(s, p.id) })).sort((a, b) => b.sc - a.sc);
   const title = win ? (s.byScore ? '🏆 Victory by Glory!' : '🏆 Total Conquest!') : (s.players[s.human].alive ? '🌄 The Age Has Ended' : '💀 Your Empire Has Fallen');
@@ -450,5 +450,45 @@ function startGame(s) {
 }
 
 ui.startGame = startGame;
-showStart();
+
+// ── Test mode for the screenshot tools ──
+// ?autostart=1&seed=abc&size=medium[&opp=3&civ=romans&cam=game|close|top&reveal=1&units=1]
+// starts a fixed game with no start screen. Test games are never saved, so they can't touch a real save,
+// and ?reveal=1 (whole map explored) only exists here.
+const Q = new URLSearchParams(location.search);
+if (Q.get('autostart') === '1') {
+  ui.test = true;
+  const s = FR.newGame({ size: Q.get('size') || 'medium', opponents: Math.max(1, Math.min(3, +Q.get('opp') || 2)), difficulty: 'normal',
+    seed: Q.get('seed') || 'frontier', civ: Q.get('civ') || 'romans' });
+  if (Q.get('reveal') === '1') s.players[s.human].explored.fill(1);
+  const T = window.FR_TEST = {
+    state: () => ui.s,
+    stats: () => Object.assign({}, V.stats),
+    cam: () => V.getCam(),
+    setCam: mode => V.setCam(mode, ui.s),
+    bench: (n, step) => V.bench(n || 60, step),
+    // One of each unit type for every civ in the game, on free tiles spiralling out from the capital
+    placeAllUnits() {
+      const st = ui.s, g = FR.geo(st.W, st.H), cap = st.cities.find(c => c.owner === st.human && c.capital);
+      const seen = new Set([cap.tile]), order = [cap.tile];
+      for (let h = 0; h < order.length; h++) for (const n of g.nb[order[h]]) if (!seen.has(n)) { seen.add(n); order.push(n); }
+      const used = new Set(st.units.map(u => u.tile).concat(st.cities.map(c => c.tile)));
+      const free = naval => order.find(i => !used.has(i) && (st.tiles[i].t === 'water') === naval && st.tiles[i].t !== 'mountain');
+      let placed = 0;
+      for (const P of st.players) for (const type of FR.roster(P.civ)) {
+        const i = free(!!FR.UNITS[type].naval);
+        if (i === undefined) continue;
+        used.add(i);
+        st.units.push({ id: st.nextId++, type, owner: P.id, tile: i, hp: FR.UNITS[type].hp, moved: true, attacked: true, rested: false, kills: 0, rank: 0 });
+        st.players[st.human].explored[i] = 1; placed++;
+      }
+      V.invalidate(); refresh();
+      return placed;
+    },
+  };
+  startGame(s);
+  if (Q.get('cam')) V.setCam(Q.get('cam'), s);
+  if (Q.get('units') === '1') T.placeAllUnits();
+  T.ready = new Promise(res => V.whenRendered(() => requestAnimationFrame(() => res(true))));
+} else showStart();
 })();

@@ -12,10 +12,20 @@ const V = FR.view = {
   sel: -1, hl: { move: new Map(), attack: [], preview: new Map() }, readyIds: new Set(),
   onTap: null, getState: null, anims: [], floaters: [], raf: 0,
   painterly: localStorage.getItem(QKEY) !== 'off',
+  camMode: '', stats: { frameMs: 0, calls: 0, tris: 0, staticMs: 0, frames: 0 },
 };
+// ?debug=1 shows a performance overlay (frame time, draw calls, triangles, last static rebuild)
+V.debug = new URLSearchParams(location.search).get('debug') === '1';
+let dbgEl = null;
+if (V.debug) {
+  dbgEl = document.createElement('div');
+  dbgEl.style.cssText = 'position:fixed;left:6px;top:52px;z-index:8;font:11px/1.35 monospace;color:#d8ffd8;background:rgba(0,0,0,.6);padding:4px 6px;border-radius:4px;pointer-events:none;white-space:pre';
+  document.body.appendChild(dbgEl);
+}
 
 // ── Renderer, scene, camera ──
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.info.autoReset = false;   // reset once per frame so the counts cover the scene and the post pass
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
@@ -406,13 +416,31 @@ function mapBounds(s) { const [mx, mz] = V.tilePos(s, s.W * s.H - 1); return [SQ
 function updateCamera() {
   const s = V.getState && V.getState();
   if (s) { const [bx, bz] = mapBounds(s); cam.target.x = Math.max(0, Math.min(bx, cam.target.x)); cam.target.z = Math.max(-1, Math.min(bz + 1, cam.target.z)); }
-  cam.dist = Math.max(8, Math.min(60, cam.dist));
+  cam.dist = Math.max(8, Math.min(V.camMode === 'top' ? 200 : 60, cam.dist));
   camera.position.set(cam.target.x, cam.target.y + Math.sin(cam.pitch) * cam.dist, cam.target.z + Math.cos(cam.pitch) * cam.dist);
   camera.lookAt(cam.target);
+  camera.updateMatrixWorld();   // labels project with this frame's camera, not the last one
 }
 V.centerOn = (s, i) => { const [x, z] = V.tilePos(s, i); cam.target.set(x, 0, z + 0.8); V.request(); };
 // Show about 7 tiles across in portrait, ~9 rows tall in landscape
 V.fitZoom = () => { const t = 2 * Math.tan(camera.fov * Math.PI / 360), a = V.w / V.h; cam.dist = Math.max(14, Math.min(46, a < 1 ? 9.5 / a / t : 12 / t)); };
+// Fixed test cameras (?cam=game|close|top): normal game zoom on the capital, a close 3/4 view of it, a top-down overview
+V.setCam = (mode, s) => {
+  const cap = s.cities.find(c => c.owner === s.human && c.capital) || s.cities[0];
+  V.camMode = mode; cam.pitch = 0.8;
+  if (mode === 'top') {
+    const [bx, bz] = mapBounds(s), t = Math.tan(camera.fov * Math.PI / 360), a = V.w / V.h;
+    cam.pitch = 1.45; cam.target.set(bx / 2, 0, bz / 2);
+    cam.dist = Math.max((bz + 2) / 2 / t, (bx + 2) / 2 / t / a) + 1;
+    scene.fog.near = 55 + cam.dist; scene.fog.far = 120 + cam.dist;   // the overview sits far back; keep it out of the haze
+  } else {
+    V.fitZoom();
+    if (mode === 'close') cam.dist = 9;
+    if (cap) V.centerOn(s, cap.tile);
+  }
+  V.request();
+};
+V.getCam = () => ({ x: cam.target.x, z: cam.target.z, dist: cam.dist, pitch: cam.pitch });
 V.resize = function () {
   V.w = window.innerWidth; V.h = window.innerHeight;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, COARSE ? 1.6 : 1.5));
@@ -424,24 +452,48 @@ window.addEventListener('resize', V.resize);
 
 // ── Render loop (on demand) ──
 let lastSigCheck = '';
+let renderedCbs = [];
 function frame() {
   const now = performance.now();   // same clock the animations start on
   V.raf = 0;
   const s = V.getState && V.getState();
   V.anims = V.anims.filter(a => now - a.t0 < a.dur + 30);
   V.floaters = V.floaters.filter(f => now - f.t0 < 1000);
+  renderer.info.reset();
   updateCamera();
   if (s) {
     const sg = signature(s);
-    if (sg !== sig) { sig = sg; buildStatic(s); }
+    if (sg !== sig) { sig = sg; const t0 = performance.now(); buildStatic(s); V.stats.staticMs = performance.now() - t0; }
     syncUnits(s, now); syncHighlights(s); syncLabels(s, now);
   }
   if (V.painterly) {
     renderer.setRenderTarget(rt); renderer.render(scene, camera);
     renderer.setRenderTarget(null); renderer.render(postScene, postCam);
   } else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
+  const st = V.stats;
+  st.frameMs = performance.now() - now; st.calls = renderer.info.render.calls; st.tris = renderer.info.render.triangles; st.frames++;
+  if (dbgEl) dbgEl.textContent = `frame ${st.frameMs.toFixed(1)} ms (cpu)\ncalls ${st.calls}\ntris ${(st.tris / 1000).toFixed(1)}k\nstatic ${st.staticMs.toFixed(1)} ms\nunits ${unitModels.size}`;
+  if (s && renderedCbs.length) { const cbs = renderedCbs; renderedCbs = []; cbs.forEach(f => f()); }
   if (V.anims.length || V.floaters.length) V.request();
 }
+// Test hooks: run a callback after the next complete frame; time N frames while panning (GPU work included)
+V.whenRendered = f => { renderedCbs.push(f); V.request(); };
+V.bench = (n, panStep) => {
+  const gl = renderer.getContext(), px = new Uint8Array(4), times = [];
+  const t0x = cam.target.x;
+  sig = ''; frame();   // time one full static rebuild too
+  for (let k = 0; k < n; k++) {
+    cam.target.x = t0x + Math.sin(k / n * Math.PI * 2) * (panStep || 3);
+    const t = performance.now();
+    frame();
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);   // wait for the GPU
+    times.push(performance.now() - t);
+  }
+  cam.target.x = t0x; frame();
+  times.sort((a, b) => a - b);
+  const avg = times.reduce((a, b) => a + b, 0) / n;
+  return { frames: n, avgMs: +avg.toFixed(2), p95Ms: +times[Math.floor(n * 0.95)].toFixed(2), maxMs: +times[n - 1].toFixed(2), calls: V.stats.calls, tris: V.stats.tris, staticMs: +V.stats.staticMs.toFixed(2), units: unitModels.size, pixelRatio: renderer.getPixelRatio(), painterly: V.painterly };
+};
 V.request = () => { if (!V.raf) V.raf = requestAnimationFrame(frame); };
 V.invalidate = () => { sig = ''; V.request(); };
 V.animMove = (uid, from, to) => { V.anims = V.anims.filter(a => a.uid !== uid); V.anims.push({ uid, from, to, kind: 'move', t0: performance.now(), dur: 330 }); V.request(); };
