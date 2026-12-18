@@ -395,7 +395,7 @@ function civsModal() {
 function menuModal() {
   openModal(`<h2>Menu</h2><div class="col">
     <button class="btn primary" data-m="resume">Resume</button>
-    <button class="btn" data-m="paint">🖌️ Painted look: ${V.painterly ? 'On' : 'Off (faster)'}</button>
+    <button class="btn" data-m="paint">✨ Effects: ${V.painterly ? 'On' : 'Off (faster)'}</button>
     <button class="btn" data-m="civs">Civilizations</button>
     <button class="btn" data-m="help">How to Play</button>
     <button class="btn" data-m="new">New Game</button></div>

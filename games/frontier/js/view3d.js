@@ -24,26 +24,37 @@ if (V.debug) {
 }
 
 // ── Renderer, scene, camera ──
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });   // MSAA is used when effects are off
 renderer.info.autoReset = false;
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // r128 look: no output conversion
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;   // shadows are redrawn only when something moves or the map changes
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#163049');
-scene.fog = new THREE.Fog('#163049', 55, 120);
+// Warm haze behind the island: a vertical gradient, with fog matching its lower tone
+const HAZE_TOP = '#efd9b4', HAZE_LOW = '#b8cad4';
+scene.background = (() => {
+  const c = document.createElement('canvas'); c.width = 2; c.height = 256;
+  const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, HAZE_TOP); gr.addColorStop(0.55, '#d9d3c4'); gr.addColorStop(1, HAZE_LOW);
+  x.fillStyle = gr; x.fillRect(0, 0, 2, 256);
+  return new THREE.CanvasTexture(c);
+})();
+scene.fog = new THREE.Fog(HAZE_LOW, 40, 100);
 const camera = new THREE.PerspectiveCamera(30, 1, 0.5, 200);
 const cam = { target: new THREE.Vector3(), dist: 16, pitch: 0.8 };
 V.camera = camera; V.scene = scene; V.renderer = renderer;
 
 const LI = window.FR_LIGHT || 1;   // r155+ light units: π matches r128's brightness
-scene.add(new THREE.HemisphereLight('#ffeacc', '#3d3560', 0.42 * LI));
-const sun = new THREE.DirectionalLight('#ffd6a0', 0.72 * LI);
+// One low warm sun; a cool sky light lifts the shadows toward blue-grey instead of black
+scene.add(new THREE.HemisphereLight('#dfe9ff', '#6b5a48', 0.46 * LI));
+const sun = new THREE.DirectionalLight('#ffe2b8', 0.6 * LI);
+const SUN_DIR = new THREE.Vector3(-11, 15, 12).normalize();
 sun.castShadow = true;
 sun.shadow.mapSize.set(COARSE ? 1024 : 2048, COARSE ? 1024 : 2048);
-sun.shadow.bias = -0.0015;
+sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
-const rim = new THREE.DirectionalLight('#5fd3e0', 0.28 * LI);
+const rim = new THREE.DirectionalLight('#a9cbe6', 0.14 * LI);
 scene.add(rim, rim.target);
 
 // ── Map geometry helpers ──
@@ -190,12 +201,8 @@ function buildStatic(s) {
     staticGroup.add(bm);
   }
 
-  // Shadow camera covers the whole map
-  const [mx, mz] = V.tilePos(s, g.N - 1), cx = mx / 2, cz = mz / 2, R = Math.max(mx, mz) * 0.75 + 3;
-  sun.position.set(cx - 10, 22, cz + 14); sun.target.position.set(cx, 0, cz);
-  Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 80 });
-  sun.shadow.camera.updateProjectionMatrix();
-  rim.position.set(cx + 12, 10, cz - 14); rim.target.position.set(cx, 0, cz);
+  shadowFit.r = 0;   // refit and redraw shadows
+  renderer.shadowMap.needsUpdate = true;
 }
 
 // ── Units ──
@@ -209,6 +216,7 @@ function syncUnits(s, now) {
       if (e) { scene.remove(e.model); FR.disposeUnitModel(e.model); }
       const P = s.players[u.owner];
       e = { model: FR.buildUnitModel(u.type, P.civ, P.color), type: u.type, ver: FR.styleVersion };
+      const ud = e.model.userData; ud.mesh.material = markUnit(ud.mesh.material); ud.ink.material = markUnit(ud.ink.material);
       unitModels.set(u.id, e); scene.add(e.model);
     }
     e.model.visible = !!ex[u.tile];
@@ -323,48 +331,61 @@ function syncLabels(s, now) {
   for (const [k, el] of labelPool) if (!el._used) { el.remove(); labelPool.delete(k); }
 }
 
-// ── Painterly post-process (shares its look with the Wyoming Wrangler shader) ──
+// ── Effects pass: one full-screen shader. FXAA, tilt-shift (close zoom only, never on units), depth ink edges that
+//    fade with distance, a gentle warm/cool grade and a soft vignette. Unit pixels are marked with alpha 0. ──
 const FS_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const compMat = new THREE.ShaderMaterial({
-  uniforms: { tColor: { value: null }, tDepth: { value: null }, res: { value: new THREE.Vector2() }, cNear: { value: camera.near }, cFar: { value: camera.far }, radius: { value: 1 } },
+  uniforms: { tColor: { value: null }, tDepth: { value: null }, res: { value: new THREE.Vector2() }, cNear: { value: camera.near }, cFar: { value: camera.far },
+    tilt: { value: 0 }, inkNear: { value: 30 }, inkFar: { value: 60 } },
   vertexShader: FS_VS,
   fragmentShader: `
-    uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 res; uniform float cNear; uniform float cFar; uniform float radius;
+    precision highp float;
+    uniform sampler2D tColor; uniform highp sampler2D tDepth; uniform vec2 res; uniform float cNear, cFar, tilt, inkNear, inkFar;
     varying vec2 vUv;
-    float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
-    float vnoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);
-      return mix(mix(hash(i), hash(i+vec2(1.0,0.0)), f.x), mix(hash(i+vec2(0.0,1.0)), hash(i+vec2(1.0,1.0)), f.x), f.y); }
-    float invDepth(vec2 uv){ float z = texture2D(tDepth, uv).x*2.0-1.0; return (cFar + cNear - z*(cFar-cNear)) / (2.0*cNear*cFar); }
-    void sector(vec2 uv, vec2 off, vec2 px, inout vec3 best, inout float bestVar){
-      vec3 m = vec3(0.0); vec3 s = vec3(0.0);
-      for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) {
-        vec3 c = texture2D(tColor, uv + (off + vec2(float(i), float(j)))*px).rgb; m += c; s += c*c;
-      }
-      m /= 9.0; s = abs(s/9.0 - m*m);
-      float v = s.r + s.g + s.b;
-      if (v < bestVar) { bestVar = v; best = m; }
+    const vec3 LUMA = vec3(0.299, 0.587, 0.114);
+    vec3 tex(vec2 uv) { return texture2D(tColor, uv).rgb; }
+    // 1 / view depth: flat surfaces have zero Laplacian in screen space, so only real depth breaks draw ink
+    float invZ(vec2 uv) { float z = texture2D(tDepth, uv).x * 2.0 - 1.0; return (cFar + cNear - z * (cFar - cNear)) / (2.0 * cNear * cFar); }
+    vec3 fxaa(vec2 uv, vec2 px) {
+      vec3 nw = tex(uv + vec2(-1.0, -1.0) * px), ne = tex(uv + vec2(1.0, -1.0) * px), sw = tex(uv + vec2(-1.0, 1.0) * px), se = tex(uv + vec2(1.0, 1.0) * px), m = tex(uv);
+      float lnw = dot(nw, LUMA), lne = dot(ne, LUMA), lsw = dot(sw, LUMA), lse = dot(se, LUMA), lm = dot(m, LUMA);
+      float lo = min(lm, min(min(lnw, lne), min(lsw, lse))), hi = max(lm, max(max(lnw, lne), max(lsw, lse)));
+      vec2 dir = vec2(-((lnw + lne) - (lsw + lse)), (lnw + lsw) - (lne + lse));
+      float red = max((lnw + lne + lsw + lse) * 0.03125, 1.0 / 128.0), rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + red);
+      dir = clamp(dir * rcp, -8.0, 8.0) * px;
+      vec3 a = 0.5 * (tex(uv + dir * (1.0 / 3.0 - 0.5)) + tex(uv + dir * (2.0 / 3.0 - 0.5)));
+      vec3 b = a * 0.5 + 0.25 * (tex(uv - dir * 0.5) + tex(uv + dir * 0.5));
+      float lb = dot(b, LUMA);
+      return lb < lo || lb > hi ? a : b;
     }
-    void main(){
-      vec2 px = radius / res, fc = gl_FragCoord.xy;
-      vec2 wob = (vec2(vnoise(fc*0.09), vnoise(fc*0.09 + 31.0)) - 0.5) * 2.0 * px;
-      vec2 uv = vUv + wob;
-      vec3 col = vec3(0.0); float bv = 1e9;
-      sector(uv, vec2(-2.0,-2.0), px, col, bv); sector(uv, vec2(0.0,-2.0), px, col, bv);
-      sector(uv, vec2(-2.0, 0.0), px, col, bv); sector(uv, vec2(0.0, 0.0), px, col, bv);
-      float lw = max(1.0, res.y / 900.0);
-      vec2 e = lw / res, jit = (vec2(vnoise(fc*0.05), vnoise(fc*0.05 + 17.0)) - 0.5) * 1.2 / res;
-      float wc = invDepth(vUv + jit);
-      float lap = abs(invDepth(vUv+jit-vec2(e.x,0.0)) + invDepth(vUv+jit+vec2(e.x,0.0)) + invDepth(vUv+jit-vec2(0.0,e.y)) + invDepth(vUv+jit+vec2(0.0,e.y)) - 4.0*wc) / wc;
-      float edge = smoothstep(0.006, 0.03, lap) * (0.7 + 0.3*vnoise(fc*0.03));
-      float l = dot(col, vec3(0.299,0.587,0.114));
-      col *= mix(vec3(0.66,0.80,1.02), vec3(1.06,1.0,0.9), smoothstep(0.1, 0.6, l));
-      float l2 = dot(col, vec3(0.299,0.587,0.114));
-      col = mix(vec3(l2), col, 1.15);
-      col = (col - 0.5) * 1.06 + 0.5;
-      col = mix(col, vec3(0.08,0.05,0.11), edge * 0.85);
-      col *= 0.94 + 0.08 * (vnoise(fc*0.8)*0.5 + vnoise(fc*0.25)*0.5);
+    void main() {
+      vec2 px = 1.0 / res;
+      vec4 c0 = texture2D(tColor, vUv);
+      vec3 col = fxaa(vUv, px);
+      // Tilt-shift: blur grows toward the top and bottom edges, zero in the middle band and on units (alpha 0)
+      float w = tilt * smoothstep(0.22, 0.5, abs(vUv.y - 0.5)) * c0.a;
+      if (w > 0.01) {
+        vec3 acc = col; float n = 1.0;
+        for (int k = 0; k < 12; k++) {
+          float a = float(k) * 2.39996, r = sqrt(float(k) + 0.5) * w * 1.6;
+          vec2 o = vec2(cos(a), sin(a)) * r * px;
+          vec4 sm = texture2D(tColor, vUv + o);
+          acc += sm.rgb * sm.a; n += sm.a;   // don't smear units into the blur
+        }
+        col = mix(col, acc / n, min(1.0, w));
+      }
+      // Ink edges from depth, one pixel wide, fading out with distance
+      float wz = invZ(vUv);
+      float lap = abs(invZ(vUv - vec2(px.x, 0.0)) + invZ(vUv + vec2(px.x, 0.0)) + invZ(vUv - vec2(0.0, px.y)) + invZ(vUv + vec2(0.0, px.y)) - 4.0 * wz) / wz;
+      float edge = smoothstep(0.008, 0.035, lap) * (1.0 - smoothstep(inkNear, inkFar, 1.0 / wz));
+      col = mix(col, vec3(0.13, 0.1, 0.12), edge * 0.55);
+      // Grade: cool lifted shadows, warm highlights, a touch more colour
+      float l = dot(col, LUMA);
+      col *= mix(vec3(0.93, 0.96, 1.05), vec3(1.035, 1.0, 0.955), smoothstep(0.15, 0.7, l));
+      col = mix(vec3(dot(col, LUMA)), col, 1.06);
+      // Soft vignette
       vec2 q = vUv - 0.5;
-      col = mix(col * vec3(0.45,0.35,0.55), col, smoothstep(0.95, 0.3, length(q*vec2(1.0,0.9))));
+      col *= mix(0.84, 1.0, smoothstep(0.95, 0.35, length(q * vec2(1.0, 0.85))));
       gl_FragColor = vec4(col, 1.0);
     }`,
   depthTest: false, depthWrite: false,
@@ -384,7 +405,17 @@ function rebuildTarget() {
   rt.depthTexture.type = THREE.UnsignedIntType;
   compMat.uniforms.tColor.value = rt.texture; compMat.uniforms.tDepth.value = rt.depthTexture;
   compMat.uniforms.res.value.set(v.x, v.y);
-  compMat.uniforms.radius.value = COARSE ? 0.8 : 1;
+}
+// Unit materials write alpha 0 into the effects target, so the tilt-shift leaves them sharp
+const markCache = new Map();
+function markUnit(mat) {
+  let m = markCache.get(mat);
+  if (!m) {
+    m = mat.clone();
+    m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, '  gl_FragColor.a = 0.0;\n}'); };
+    markCache.set(mat, m);
+  }
+  return m;
 }
 V.setPainterly = on => { V.painterly = on; localStorage.setItem(QKEY, on ? 'on' : 'off'); V.request(); };
 
@@ -397,6 +428,34 @@ function updateCamera() {
   camera.position.set(cam.target.x, cam.target.y + Math.sin(cam.pitch) * cam.dist, cam.target.z + Math.cos(cam.pitch) * cam.dist);
   camera.lookAt(cam.target);
   camera.updateMatrixWorld();   // labels project with this frame's camera, not the last one
+  // Haze and effects follow the zoom: distant tiles fade into the haze; tilt-shift only when close
+  scene.fog.near = cam.dist * 0.95; scene.fog.far = cam.dist * 2.6;
+  const u = compMat.uniforms;
+  u.tilt.value = Math.max(0, Math.min(1, (20 - cam.dist) / 9)); u.inkNear.value = cam.dist * 1.05; u.inkFar.value = cam.dist * 2;
+}
+
+// Shadows cover only the ground the camera sees (crisper than the whole map); refit when the view moves a lot
+let shadowFit = { r: 0, x: 0, z: 0 };
+const fitRay = new THREE.Raycaster(), fitNdc = new THREE.Vector2(), fitPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.3), fitHit = new THREE.Vector3();
+function fitShadow(s) {
+  const [bx, bz] = mapBounds(s);
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [nx, ny] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    fitRay.setFromCamera(fitNdc.set(nx, ny), camera);
+    if (!fitRay.ray.intersectPlane(fitPlane, fitHit)) fitHit.copy(fitRay.ray.direction).multiplyScalar(150).add(fitRay.ray.origin);
+    x0 = Math.min(x0, fitHit.x); x1 = Math.max(x1, fitHit.x); z0 = Math.min(z0, fitHit.z); z1 = Math.max(z1, fitHit.z);
+  }
+  x0 = Math.max(x0, -2); x1 = Math.min(x1, bx + 2); z0 = Math.max(z0, -2); z1 = Math.min(z1, bz + 2);
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, r = Math.max(4, Math.hypot(x1 - x0, z1 - z0) / 2 + 1.5);
+  const f = shadowFit;
+  if (f.r && Math.abs(r - f.r) < f.r * 0.15 && Math.hypot(cx - f.x, cz - f.z) < f.r * 0.12) return false;
+  shadowFit = { r, x: cx, z: cz };
+  const R = r * 1.15;   // slack so small pans don't refit every frame
+  sun.target.position.set(cx, 0, cz); sun.position.copy(SUN_DIR).multiplyScalar(45).add(sun.target.position);
+  Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 100 });
+  sun.shadow.camera.updateProjectionMatrix(); sun.target.updateMatrixWorld();
+  rim.position.set(cx + 12, 10, cz - 14); rim.target.position.set(cx, 0, cz); rim.target.updateMatrixWorld();
+  return true;
 }
 V.centerOn = (s, i) => { const [x, z] = V.tilePos(s, i); cam.target.set(x, 0, z + 0.8); V.request(); };
 // Show about 7 tiles across in portrait, ~9 rows tall in landscape
@@ -409,7 +468,6 @@ V.setCam = (mode, s) => {
     const [bx, bz] = mapBounds(s), t = Math.tan(camera.fov * Math.PI / 360), a = V.w / V.h;
     cam.pitch = 1.45; cam.target.set(bx / 2, 0, bz / 2);
     cam.dist = Math.max((bz + 2) / 2 / t, (bx + 2) / 2 / t / a) + 1;
-    scene.fog.near = 55 + cam.dist; scene.fog.far = 120 + cam.dist;   // the overview sits far back; keep it out of the haze
   } else {
     V.fitZoom();
     if (mode === 'close') cam.dist = 9;
@@ -420,7 +478,7 @@ V.setCam = (mode, s) => {
 V.getCam = () => ({ x: cam.target.x, z: cam.target.z, dist: cam.dist, pitch: cam.pitch });
 V.resize = function () {
   V.w = window.innerWidth; V.h = window.innerHeight;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, COARSE ? 1.6 : 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PR_STEPS[prStep]));
   renderer.setSize(V.w, V.h, false);
   camera.aspect = V.w / V.h; camera.updateProjectionMatrix();
   rebuildTarget(); V.request();
@@ -429,7 +487,8 @@ window.addEventListener('resize', V.resize);
 
 // ── Render loop (on demand) ──
 let lastSigCheck = '';
-let renderedCbs = [];
+let renderedCbs = [], unitSig = '', lastT = 0, slowFrames = 0, prStep = 0;
+const PR_STEPS = [COARSE ? 1.6 : 1.5, 1.3, 1.0];
 function frame() {
   const now = performance.now();   // same clock the animations start on
   V.raf = 0;
@@ -438,11 +497,21 @@ function frame() {
   V.floaters = V.floaters.filter(f => now - f.t0 < 1000);
   renderer.info.reset();
   updateCamera();
+  FR.terrainUniforms.uTime.value = now / 1000;   // water foam and shimmer move only while frames are drawn
   if (s) {
     const sg = signature(s);
     if (sg !== sig) { sig = sg; const t0 = performance.now(); buildStatic(s); V.stats.staticMs = performance.now() - t0; }
     syncUnits(s, now); syncHighlights(s); syncLabels(s, now);
+    let us = FR.styleVersion + ';';
+    for (const u of s.units) us += u.id + ':' + u.tile + ',';
+    if (fitShadow(s) || us !== unitSig || V.anims.length) { unitSig = us; renderer.shadowMap.needsUpdate = true; }
   }
+  // Step the pixel ratio down (cap → 1.3 → 1.0) if back-to-back frames stay slow
+  if (lastT && now - lastT < 100) {
+    slowFrames = now - lastT > 24 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
+    if (slowFrames > 40 && prStep < PR_STEPS.length - 1) { prStep++; slowFrames = 0; V.resize(); }
+  }
+  lastT = now;
   if (V.painterly) {
     renderer.setRenderTarget(rt); renderer.render(scene, camera);
     renderer.setRenderTarget(null); renderer.render(postScene, postCam);

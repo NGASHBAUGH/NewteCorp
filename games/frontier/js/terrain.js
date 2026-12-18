@@ -98,7 +98,7 @@ function buildChunk(s, ex, cx, cz, tint) {
       return out;
     };
     const near = water ? nearLand(s, ex, g, i) : null;
-    const cd = (px, pz) => water ? coastDist(near, px, pz) : 0;
+    const cd = (px, pz) => water ? coastDist(near, px, pz) : -1;   // -1 marks land for the water shader
     const waterCol = (px, pz, out) => { const d = cd(px, pz); return out.copy(PAL.shallow).lerp(PAL.deep, Math.min(1, Math.max(0, (d - 0.1) / 1.0))); };
     const higher = k => nk[k] && edgeOf(nk[k]) > edge + 0.03;
     // Vertex builders → [pos, colour, coastDist]
@@ -168,7 +168,7 @@ function buildChunk(s, ex, cx, cz, tint) {
         const A = pts[q].p, B = pts[q + 1].p;
         const a0 = [A[0], ys[r], A[2]], b0 = [B[0], ys[r], B[2]], a1 = [A[0], ys[r + 1], A[2]], b1 = [B[0], ys[r + 1], B[2]];
         const ct = colAtY(ys[r], r), cb = colAtY(ys[r + 1], r + 1);
-        tri(a0, b0, b1, ct, ct, cb, 0, 0, 0, ox, 0, oz); tri(a0, b1, a1, ct, cb, cb, 0, 0, 0, ox, 0, oz);
+        tri(a0, b0, b1, ct, ct, cb, -1, -1, -1, ox, 0, oz); tri(a0, b1, a1, ct, cb, cb, -1, -1, -1, ox, 0, oz);
       }
     }
   }
@@ -193,7 +193,28 @@ function surfaceY(s, ex, i, x, z) {
 // Toon material that also uses vertex colours (the peaks' light and dark faces)
 let VCM = null;
 const vcMat = () => VCM || (VCM = new THREE.MeshToonMaterial({ color: '#ffffff', vertexColors: true, gradientMap: FR.toonRamp }));
-FR.terrainMat = () => FR._terrainMat || (FR._terrainMat = new THREE.MeshToonMaterial({ color: '#ffffff', vertexColors: true, gradientMap: FR.toonRamp }));
+// Terrain material: toon shading plus, on water (coast >= 0), a cream foam band along the shore with a gently
+// moving edge and a faint shimmer. uTime only advances while frames are already being drawn.
+FR.terrainUniforms = { uTime: { value: 0 } };
+FR.terrainMat = () => {
+  if (FR._terrainMat) return FR._terrainMat;
+  const m = new THREE.MeshToonMaterial({ color: '#ffffff', vertexColors: true, gradientMap: FR.toonRamp });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uTime = FR.terrainUniforms.uTime;
+    sh.vertexShader = 'attribute float coast;\nvarying float vCoast;\nvarying vec3 vWPos;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n  vCoast = coast;\n  vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'uniform float uTime;\nvarying float vCoast;\nvarying vec3 vWPos;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  if (vCoast >= 0.0) {
+    float wob = sin(vWPos.x * 2.1 + uTime * 0.9) * 0.5 + sin(vWPos.z * 2.7 - uTime * 0.7) * 0.5;
+    float edge = 0.085 + 0.025 * wob;
+    float foam = 1.0 - smoothstep(edge, edge + 0.045, vCoast);
+    float glint = sin(vWPos.x * 3.1 + vWPos.z * 1.3 + uTime * 1.3) * sin(vWPos.z * 2.6 - vWPos.x * 0.7 - uTime);
+    diffuseColor.rgb *= 1.0 + 0.05 * glint * smoothstep(0.1, 0.6, vCoast);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.957, 0.945, 0.902), foam * 0.9);
+  }`);
+  };
+  return (FR._terrainMat = m);
+};
 
 // Shared prop geometry
 const PG = {};

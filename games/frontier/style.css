@@ -70,7 +70,8 @@ canvas#map { position: fixed; inset: 0; width: 100%; height: 100%; display: bloc
 }
 #bar { display: flex; align-items: center; gap: 10px; pointer-events: none; }
 #bar > * { pointer-events: auto; }
-#hint { flex: 1; color: var(--muted); font-size: 13px; text-shadow: 0 1px 3px #000; }
+#hint { flex: 1; min-width: 0; font-size: 13px; }
+#hint:not(:empty) { flex: 0 1 auto; margin-right: auto; color: #f3ead8; background: rgba(13,27,42,.78); padding: 6px 12px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
 #btn-end {
   min-height: 54px; padding: 0 22px; border-radius: 16px; border: none; font-weight: 800; font-size: 17px;
   background: linear-gradient(var(--accent), var(--accent2)); color: #2a1606; box-shadow: 0 6px 18px rgba(240,138,36,.35);
