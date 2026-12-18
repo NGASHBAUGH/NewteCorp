@@ -20,7 +20,9 @@ FR.toon = (hex, double) => {
 };
 FR.toonRamp = ramp;
 const geoCache = {};
-const G = (key, make) => geoCache[key] || (geoCache[key] = make());
+// LOD < 1 builds a part with fewer sides (the chariot's two horses and driver); its shapes are cached apart
+let LOD = 1;
+const G = (key, make) => { const k = LOD === 1 ? key : key + '@' + LOD; return geoCache[k] || (geoCache[k] = make()); };
 const T = FR.toon;
 function mk(parent, geo, mat, p, s, r) {
   const m = new THREE.Mesh(geo, mat);
@@ -32,10 +34,10 @@ function mk(parent, geo, mat, p, s, r) {
   return m;
 }
 FR.mk = mk;
-// Curve detail: the game uses few sides (units are ~60 px tall on a phone); the Designer sets FR.detail = 1.6 for its close-up
-const DET = FR.detail || 1, sd = n => Math.max(3, Math.round(n * DET));
+// Curve detail: the game uses few sides (units are ~60 px tall on a phone, budget 4k triangles each); the Designer sets FR.detail = 1.6 for its close-up
+const DET = FR.detail || 0.78, sd = n => Math.max(3, Math.round(n * DET * LOD));
 const SPH = () => G('sph', () => new THREE.SphereGeometry(1, sd(10), sd(7)));
-const LSPH = () => G('lsph', () => new THREE.SphereGeometry(1, 8, 6));
+const LSPH = () => G('lsph', () => new THREE.SphereGeometry(1, sd(6), sd(5)));
 const HEMI = () => G('hemi', () => new THREE.SphereGeometry(1, sd(10), sd(4), 0, Math.PI * 2, 0, Math.PI / 2));
 const CYL = () => G('cyl', () => new THREE.CylinderGeometry(1, 1, 1, sd(10)));
 const BOX = () => G('box', () => new THREE.BoxGeometry(1, 1, 1));
@@ -61,7 +63,8 @@ function seg(g, a, b, r1, r2, mat) {
   g.add(m);
   return m;
 }
-const ball = (g, p, r, mat, s) => mk(g, SPH(), mat, p, s ? [r * s[0], r * s[1], r * s[2]] : [r, r, r]);
+// Small balls (eyes, knees, hands: a pixel or two at game zoom) use the low-poly sphere
+const ball = (g, p, r, mat, s) => mk(g, r * (s ? Math.max(s[0], s[1], s[2]) : 1) < 0.035 ? LSPH() : SPH(), mat, p, s ? [r * s[0], r * s[1], r * s[2]] : [r, r, r]);
 const lathe = (key, pts, n) => G(key, () => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), sd(n || 10)));
 const tube = (key, pts, r, n) => G(key, () => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], p[1], p[2]))), sd(n || 12), r, sd(5), false));
 
@@ -150,6 +153,19 @@ const CIV_TYPE = {
     worker:   { weapon: 'pick', shield: 'none', armor: 'riding', helmet: 'fillet', beard: 'short' },
   },
 };
+// Each unit type has one oversized signature (AoE-style readability): it is what tells the type apart at phone size.
+// The scale multiplies the part the Designer shapes; the slider behind it can't be dragged below the minimum.
+const SIG = {
+  warrior: { shield: 1.25, weapon: 1.2 }, legionary: { shield: 1.3 }, hoplite: { shield: 1.35, weapon: 1.1 },
+  spearman: { weapon: 1.6 }, immortal: { weapon: 1.5 }, archer: { weapon: 1.5 }, horseman: { weapon: 1.3 },
+  healer: { weapon: 1.45 }, settler: { pack: 1.6 }, worker: { weapon: 1.7 },
+};
+const SIG_MIN = {
+  warrior: { shieldSize: 0.9 }, legionary: { shieldSize: 1 }, hoplite: { shieldSize: 1 },
+  spearman: { weaponLen: 1 }, immortal: { weaponLen: 1 }, archer: { weaponLen: 1 }, horseman: { weaponLen: 0.9 },
+  healer: { weaponLen: 1 }, worker: { weaponLen: 0.9 },
+};
+FR.UNIT_SIG = SIG; FR.UNIT_SIG_MIN = SIG_MIN;
 const SLIDER_DEFAULTS = { height: 1, bulk: 1, head: 1, shieldSize: 1, crest: 1, weaponLen: 1 };
 FR.STYLE_OPTIONS = {
   gear: ['helmet', 'shield', 'weapon', 'armor', 'beard', 'cape'],
@@ -166,7 +182,7 @@ function sanitize(civ, type, st) {
   const def = FR.defaultStyle(civ, type), gear = FR.civGear(civ);
   for (const k of FR.STYLE_OPTIONS.gear) if (!gear[k].some(o => o[0] === st[k])) st[k] = gear[k].some(o => o[0] === def[k]) ? def[k] : gear[k][0][0];
   for (const [k] of FR.STYLE_OPTIONS.colors) if (!/^#[0-9a-fA-F]{6}$/.test(st[k])) st[k] = def[k];
-  for (const [k, , mn, mx] of FR.STYLE_OPTIONS.sliders) st[k] = Math.min(mx, Math.max(mn, +st[k] || def[k]));
+  for (const [k, , mn, mx] of FR.STYLE_OPTIONS.sliders) st[k] = Math.min(mx, Math.max(mn, +st[k] || def[k], (SIG_MIN[type] || {})[k] || 0));
   return st;
 }
 FR.sanitizeStyle = sanitize;
@@ -490,7 +506,8 @@ function weapon(g, st) {
 // ── Body ──
 // pose: 'stand' or 'ride'. Coordinates: feet at y=0, facing +z, ~0.66 tall.
 const PLATE = ['segmentata', 'cuirass', 'musculata'];          // rigid metal on the chest
-function figure(st, pose) {
+function figure(st, pose, sig) {
+  sig = sig || {};
   const g = new THREE.Group(), h = st.height, b = st.bulk;
   const P = (x, y, z) => [x * b, y * h, z * b];
   const skin = T(st.skin), prim = T(st.primary), sec = T(st.secondary), metal = T(st.metal), leather = T('#4a3020');
@@ -619,16 +636,17 @@ function figure(st, pose) {
 
   // Gear in the hands
   if (hasShield) {
-    const sg = new THREE.Group(); sg.position.set(L[1][0] - 0.005, L[1][1] - 0.03 * h, L[1][2] + 0.04); sg.rotation.y = 0.28; g.add(sg); shield(sg, st);
+    const sg = new THREE.Group(); sg.position.set(L[1][0] - 0.005, L[1][1] - 0.03 * h, L[1][2] + 0.04); sg.rotation.y = 0.28; sg.scale.setScalar(sig.shield || 1); g.add(sg); shield(sg, st);
   }
   if (W === 'pack') {
-    ball(g, P(0, 0.4, -0.12), 1, T('#8a6a3c'), [0.09 * b, 0.12 * h, 0.06]);
-    seg(g, P(-0.09, 0.5, -0.12), P(0.09, 0.5, -0.12), 0.035, 0.035, T(st.secondary));
+    const pk = sig.pack || 1;
+    ball(g, P(0, 0.4 + 0.05 * (pk - 1), -0.12 - 0.05 * (pk - 1)), 1, T('#8a6a3c'), [0.09 * b * pk, 0.12 * h * pk, 0.06 * pk]);
+    seg(g, P(-0.09 * pk, 0.5 + 0.08 * (pk - 1), -0.12 - 0.05 * (pk - 1)), P(0.09 * pk, 0.5 + 0.08 * (pk - 1), -0.12 - 0.05 * (pk - 1)), 0.035 * pk, 0.035 * pk, T(st.secondary));
     const wg = new THREE.Group(); wg.position.set(R[1][0], R[1][1], R[1][2]); g.add(wg); weapon(wg, Object.assign({}, st, { weapon: 'stick' }));
   } else if (W) {
-    const wg = new THREE.Group(); wg.position.set(R[1][0], R[1][1], R[1][2]); g.add(wg);
+    const wg = new THREE.Group(); wg.position.set(R[1][0], R[1][1], R[1][2]); wg.scale.setScalar(sig.weapon || 1); g.add(wg);
     if (oneHand) wg.rotation.x = 0.9;
-    if (['spear', 'pomspear', 'pilum'].includes(W) && ride) wg.rotation.x = 1.25;
+    if (['spear', 'pomspear', 'pilum'].includes(W) && ride) wg.rotation.x = 0.45;   // raised lance: a lowered one points at the camera and vanishes
     if (W === 'pick') { wg.rotation.x = -0.9; wg.rotation.z = -0.3; }
     if (W === 'bow') wg.position.set(L[1][0], L[1][1], L[1][2]);
     weapon(wg, st);
@@ -667,16 +685,16 @@ function horse(g, st) {
   seg(g, [0, 0.43, 0.36], [0, 0.38, 0.2], 0.004, 0.004, T('#2a1d14'));   // reins
 }
 
-function chariot(g, st) {
-  [-1, 1].forEach(sd => { const sub = new THREE.Group(); sub.position.set(sd * 0.1, 0, 0.3); sub.scale.setScalar(0.72); g.add(sub); horse(sub, st); });
+function chariot(g, st, team) {
+  [-1, 1].forEach(sd => { const sub = new THREE.Group(); sub.position.set(sd * 0.1, 0, 0.3); sub.scale.setScalar(0.72); g.add(sub); horse(sub, Object.assign({}, st, { primary: team })); });   // team-colour blankets
   const body = T(st.primary), trim = T(st.secondary);
   mk(g, BOX(), T('#6b4a2e'), [0, 0.11, -0.1], [0.24, 0.02, 0.18]);
-  mk(g, G('cart', () => new THREE.CylinderGeometry(0.13, 0.13, 0.12, 14, 1, true, -Math.PI / 2, Math.PI)), T(st.primary, true), [0, 0.18, -0.1], [1, 1, 0.9]);
+  mk(g, G('cart', () => new THREE.CylinderGeometry(0.13, 0.13, 0.12, 14, 1, true, -Math.PI / 2, Math.PI)), T(team, true), [0, 0.18, -0.1], [1, 1, 0.9]);   // team-colour car
   mk(g, G('cartRim', () => new THREE.TorusGeometry(0.13, 0.008, 4, 14, Math.PI)), trim, [0, 0.24, -0.1], [1, 0.9, 1], [-Math.PI / 2, 0, Math.PI]);
   [-1, 1].forEach(sd => {
     const w = new THREE.Group(); w.position.set(sd * 0.15, 0.1, -0.12); w.rotation.y = Math.PI / 2; g.add(w);
     mk(w, TOR(), trim, [0, 0, 0], [0.1, 0.1, 0.25]);
-    for (let k = 0; k < 6; k++) mk(w, BOX(), T('#6b4a2e'), [0, 0, 0], [0.006, 0.19, 0.006], [0, 0, k * Math.PI / 6]);
+    for (let k = 0; k < 4; k++) mk(w, BOX(), T('#6b4a2e'), [0, 0, 0], [0.008, 0.19, 0.008], [0, 0, k * Math.PI / 4]);
     mk(w, CYL(), T(st.metal), [0, 0, 0], [0.018, 0.03, 0.018], [Math.PI / 2, 0, 0]);
   });
   seg(g, [-0.16, 0.1, -0.12], [0.16, 0.1, -0.12], 0.009, 0.009, T('#4a3220'));
@@ -707,10 +725,12 @@ function galley(g, st, team) {
   mk(g, tube('stern', [[0, 0.12, -0.4], [0, 0.22, -0.48], [0, 0.32, -0.44]], 0.025, 8), T('#7a5232'));
   seg(g, [0, 0.15, 0], [0, 0.62, 0], 0.012, 0.009, T('#4a3220'));
   seg(g, [-0.2, 0.58, 0.01], [0.2, 0.58, 0.01], 0.008, 0.008, T('#4a3220'));
-  mk(g, G('sail', () => new THREE.CylinderGeometry(0.5, 0.5, 0.26, 12, 1, true, -0.42, 0.84)), T(team, true), [0, 0.44, -0.48], [1, 1, 1]);
+  mk(g, G('sail', () => new THREE.CylinderGeometry(0.5, 0.5, 0.34, 12, 1, true, -0.46, 0.92)), T(team, true), [0, 0.42, -0.48], [1, 1, 1]);
   mk(g, BOX(), T(st.secondary, true), [0, 0.44, 0.022], [0.36, 0.05, 0.006]);
+  [-1, 1].forEach(sd => mk(g, BOX(), T(team), [sd * 0.164, 0.12, 0], [0.014, 0.06, 0.66]));   // team-colour gunwale bands
+  mk(g, BOX(), T(team, true), [0.06, 0.64, 0], [0.12, 0.05, 0.005]);                           // pennant
   for (let k = -2; k <= 2; k++) [-1, 1].forEach(sd => seg(g, [sd * 0.15, 0.12, k * 0.1], [sd * 0.32, -0.02, k * 0.1 - 0.03], 0.007, 0.006, T('#c9a35a')));
-  for (let k = -1; k <= 1; k++) [-1, 1].forEach(sd => mk(g, CYL(), T(k ? st.shieldColor : st.metal), [sd * 0.16, 0.16, k * 0.14], [0.04, 0.012, 0.04], [0, 0, Math.PI / 2]));
+  for (let k = -1; k <= 1; k++) [-1, 1].forEach(sd => mk(g, CYL(), T(k ? team : st.metal), [sd * 0.17, 0.17, k * 0.14], [0.055, 0.014, 0.055], [0, 0, Math.PI / 2]));   // shields along the rail
 }
 
 // ── Merge a sculpted group into one vertex-coloured mesh plus an ink outline ──
@@ -776,21 +796,27 @@ function joinGeo(a, b) {
 }
 
 // outline: ink width (fraction of distance). The map uses a thin line, the Workshop a thicker one.
-FR.buildUnitModel = function (type, civ, team, styleOverride, outline) {
+// rank: veteran rank 0-3, shown as gold pips on the front of the base
+FR.buildUnitModel = function (type, civ, team, styleOverride, outline, rank) {
   const st = styleOverride ? sanitize(civ, type, Object.assign(FR.defaultStyle(civ, type), styleOverride)) : FR.getStyle(civ, type), D = U[type];
   const root = new THREE.Group();
   // Team-colour base disc and ring (not on boats); merged into the body mesh but left out of the ink outline
   const baseG = new THREE.Group();
   if (type !== 'galley') {
-    mk(baseG, CYL(), T(shade(team, 0.6)), [0, 0.012, 0], [0.25, 0.024, 0.25]);
-    mk(baseG, TOR(), T(team), [0, 0.026, 0], [0.26, 0.26, 0.5], [Math.PI / 2, 0, 0]);
+    // Bevelled team-colour disc with a dark rim, so the unit reads against any ground
+    mk(baseG, lathe('baseTop', [[0, 0.05], [0.2, 0.05], [0.225, 0.035], [0.225, 0.02], [0, 0.02]], 12), T(team));
+    mk(baseG, lathe('baseRim', [[0.2, 0.0], [0.275, 0.0], [0.275, 0.022], [0.255, 0.042], [0.218, 0.046], [0.2, 0.046]], 12), T(shade(team, 0.42)));
+    for (let k = 0; k < (rank || 0); k++) {
+      const a = (k - ((rank || 0) - 1) / 2) * 0.42;
+      mk(baseG, G('pip', () => new THREE.OctahedronGeometry(1, 0)), T('#f4c84a'), [Math.sin(a) * 0.25, 0.055, Math.cos(a) * 0.25], [0.04, 0.035, 0.04], [0, a, 0]);
+    }
   }
   const raw = new THREE.Group();
   if (type === 'catapult') catapult(raw, st, team);
   else if (type === 'galley') galley(raw, st, team);
-  else if (type === 'chariot') { chariot(raw, st); const f = figure(st, 'stand'); f.position.set(0, 0.12, -0.12); f.scale.setScalar(0.8); raw.add(f); }
-  else if (D && D.mounted) { horse(raw, st); const f = figure(st, 'ride'); f.position.set(0, 0.385 - 0.3 * st.height * 0.85, -0.02); f.scale.setScalar(0.85); raw.add(f); }
-  else raw.add(figure(st, 'stand'));
+  else if (type === 'chariot') { LOD = 0.65; try { chariot(raw, st, team); const f = figure(st, 'stand', SIG[type]); f.position.set(0, 0.12, -0.12); f.scale.setScalar(0.8); raw.add(f); } finally { LOD = 1; } }
+  else if (D && D.mounted) { horse(raw, st); const f = figure(st, 'ride', SIG[type]); f.position.set(0, 0.385 - 0.3 * st.height * 0.85, -0.02); f.scale.setScalar(0.85); raw.add(f); }
+  else raw.add(figure(st, 'stand', SIG[type]));
   const geo = bake(raw);
   const body = new THREE.Group(); root.add(body);
   const mesh = new THREE.Mesh(baseG.children.length ? joinGeo(bake(baseG), geo) : geo, unitMat);

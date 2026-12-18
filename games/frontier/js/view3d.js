@@ -212,16 +212,16 @@ function syncUnits(s, now) {
   for (const u of s.units) {
     alive.add(u.id);
     let e = unitModels.get(u.id);
-    if (!e || e.type !== u.type || e.ver !== FR.styleVersion) {
+    if (!e || e.type !== u.type || e.ver !== FR.styleVersion || e.rank !== (u.rank || 0)) {
       if (e) { scene.remove(e.model); FR.disposeUnitModel(e.model); }
       const P = s.players[u.owner];
-      e = { model: FR.buildUnitModel(u.type, P.civ, P.color), type: u.type, ver: FR.styleVersion };
+      e = { model: FR.buildUnitModel(u.type, P.civ, P.color, null, null, u.rank || 0), type: u.type, ver: FR.styleVersion, rank: u.rank || 0 };
       const ud = e.model.userData; ud.mesh.material = markUnit(ud.mesh.material); ud.ink.material = markUnit(ud.ink.material);
       unitModels.set(u.id, e); scene.add(e.model);
     }
     e.model.visible = !!ex[u.tile];
     const [x, z] = V.tilePos(s, u.tile);
-    let px = x, pz = z, py = HEIGHT[s.tiles[u.tile].t], face = 0;
+    let px = x, pz = z, py = HEIGHT[s.tiles[u.tile].t], face = 0, squash = 0;
     const an = V.anims.find(a => a.uid === u.id);
     if (an) {
       const raw = Math.max(0, Math.min(1, (now - an.t0) / an.dur));
@@ -234,13 +234,17 @@ function syncUnits(s, now) {
       } else {
         face = Math.atan2(x - fx, z - fz);
         px = fx + (x - fx) * t; pz = fz + (z - fz) * t; py = fy + (py - fy) * t + Math.sin(t * Math.PI) * 0.25;
+        if (raw > 0.82) squash = Math.sin((raw - 0.82) / 0.18 * Math.PI);   // squash on landing
       }
       e.model.visible = !!(ex[u.tile] || ex[an.from]);
     }
     e.model.position.set(px, py, pz);
     e.model.rotation.y = an ? face : 0;
     const done = s.cur === s.human && u.owner === s.human && u.moved && u.attacked;
-    e.model.userData.body.position.y = 0;
+    // Idle bob for units that can still act, only while frames are being drawn anyway (an animation is running)
+    const body = e.model.userData.body, idle = !an && V.anims.length && u.owner === s.human && !u.moved;
+    body.position.y = idle ? (Math.sin(now / 260 + u.id * 1.7) * 0.5 + 0.5) * 0.025 : 0;
+    body.scale.set(1 + squash * 0.1, 1 - squash * 0.2, 1 + squash * 0.1);
     e.model.scale.setScalar(done ? 1.5 : 1.6);
     e.model.userData.tile = u.tile;
   }
@@ -424,7 +428,9 @@ function mapBounds(s) { const [mx, mz] = V.tilePos(s, s.W * s.H - 1); return [SQ
 function updateCamera() {
   const s = V.getState && V.getState();
   if (s) { const [bx, bz] = mapBounds(s); cam.target.x = Math.max(0, Math.min(bx, cam.target.x)); cam.target.z = Math.max(-1, Math.min(bz + 1, cam.target.z)); }
-  cam.dist = Math.max(8, Math.min(V.camMode === 'top' ? 200 : 60, cam.dist));
+  // Furthest zoom keeps a unit (about 1.05 world units tall) at least 26 px high; the top test camera is exempt
+  const minUnitDist = 1.05 * V.h / (26 * 2 * Math.tan(camera.fov * Math.PI / 360));
+  cam.dist = Math.max(8, Math.min(V.camMode === 'top' ? 200 : Math.min(60, Math.max(14, minUnitDist)), cam.dist));
   camera.position.set(cam.target.x, cam.target.y + Math.sin(cam.pitch) * cam.dist, cam.target.z + Math.cos(cam.pitch) * cam.dist);
   camera.lookAt(cam.target);
   camera.updateMatrixWorld();   // labels project with this frame's camera, not the last one
