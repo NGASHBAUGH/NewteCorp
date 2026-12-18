@@ -107,7 +107,7 @@ function buildStatic(s) {
     }
     if (T.city >= 0) continue;
     if (T.t === 'forest') {
-      const n = h > 0.5 ? 4 : 3, spots = [[-0.4, -0.05], [0.35, -0.25], [0.1, 0.4], [-0.1, -0.5]];
+      const n = h > 0.5 ? 4 : 3, spots = [[-0.58, 0.05], [0.56, -0.1], [-0.3, -0.55], [0.28, -0.6]];
       for (let k = 0; k < n; k++) {
         const sz = 0.75 + thash(i * 7 + k) * 0.4, px = x + spots[k][0], pz = z + spots[k][1];
         if (T.res && k === 0) continue;

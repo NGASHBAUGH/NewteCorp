@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <title>Frontier Realms</title>
 </head>
 <body>
@@ -24,7 +24,6 @@
   <span id="gold" class="chip"></span>
   <span id="turn" class="chip"></span>
   <span class="spacer"></span>
-  <button id="btn-workshop" class="chip icon" aria-label="Unit Workshop">🎨</button>
   <button id="btn-tech" class="chip icon" aria-label="Technology">🔬</button>
   <button id="btn-menu" class="chip icon" aria-label="Menu">☰</button>
 </header>
@@ -57,28 +56,16 @@
       <button data-opt="difficulty" data-val="easy">Easy</button><button data-opt="difficulty" data-val="normal" class="on">Normal</button><button data-opt="difficulty" data-val="hard">Hard</button></div></div>
     <div class="opt"><label>Map seed <small>(optional)</small></label><input id="seed" type="text" inputmode="text" placeholder="Random" maxlength="32" autocomplete="off"></div>
     <button id="btn-new" class="btn primary">New Game</button>
-    <button id="btn-workshop-start" class="btn">🎨 Unit Workshop</button>
     <button id="btn-help-start" class="btn ghost">How to Play</button>
   </div>
 </div>
 
-<div id="workshop" class="hidden">
-  <header class="ws-head"><h2>🎨 Unit Workshop</h2><button id="ws-close" class="close" aria-label="Close">✕</button></header>
-  <nav id="ws-civs" class="ws-tabs"></nav>
-  <nav id="ws-units" class="ws-tabs small"></nav>
-  <div class="ws-body">
-    <div class="ws-stage"><canvas id="ws-canvas"></canvas><button id="ws-spin" class="ws-spin" aria-label="Toggle spin">⟳</button><small>Drag to turn</small></div>
-    <div id="ws-controls" class="ws-controls"></div>
-  </div>
-  <footer class="ws-foot"><span id="ws-status"></span><button id="ws-reset" class="btn ghost">Reset</button><button id="ws-save" class="btn primary">Save look</button></footer>
-</div>
-
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="js/core.js?v=3"></script>
-<script src="js/ai.js?v=3"></script>
-<script src="js/models.js?v=3"></script>
-<script src="js/view3d.js?v=3"></script>
-<script src="js/ui.js?v=3"></script>
-<script src="js/workshop.js?v=3"></script>
+<script src="js/core.js?v=4"></script>
+<script src="js/unit-styles.js?v=4"></script>
+<script src="js/ai.js?v=4"></script>
+<script src="js/models.js?v=4"></script>
+<script src="js/view3d.js?v=4"></script>
+<script src="js/ui.js?v=4"></script>
 </body>
 </html>

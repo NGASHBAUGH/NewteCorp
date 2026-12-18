@@ -1,16 +1,19 @@
-/* Frontier Realms — Unit Workshop: pick a civilization and unit, then reshape it with sliders, parts and colours.
-   Saved looks are used on the map for every unit of that type in that civilization. */
+/* Frontier Designer — the unit editor (designer.html). Pick a civilization and unit, then reshape it with
+   sliders, historically matched gear and colours. "Save to game" writes js/unit-styles.js through the
+   designer helper that runs only on the owner's computer (tools/frontier_designer.py). Anywhere else the
+   page is a read-only preview. */
 (function () {
 'use strict';
 const FR = window.FR, U = FR.UNITS, O = FR.STYLE_OPTIONS;
 const $ = id => document.getElementById(id);
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const SHAPED = t => t !== 'catapult' && t !== 'galley';   // units built from a human figure
-const ws = { civ: 'romans', type: null, style: null, dirty: false, open: false };
+const LABELS = { helmet: 'Headgear', shield: 'Shield', weapon: 'Weapon', armor: 'Armour', beard: 'Beard', cape: 'Cloak' };
+const ws = { civ: 'romans', type: null, style: null, dirty: false, canSave: false };
 let renderer, scene, camera, model, raf = 0, angle = 0.5, spin = true, drag = null;
 
+// ── 3D preview ──
 function initGL() {
-  if (renderer) return;
   const cv = $('ws-canvas');
   renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -29,13 +32,12 @@ function initGL() {
   const up = () => { drag = null; };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 }
-
 function resize() {
   const cv = $('ws-canvas'), w = cv.clientWidth || 300, h = cv.clientHeight || 260;
   renderer.setSize(w, h, false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
+  request();
 }
-
 function rebuild() {
   if (model) { scene.remove(model); FR.disposeUnitModel(model); }
   model = FR.buildUnitModel(ws.type, ws.civ, FR.CIVS[ws.civ].color, ws.style, 0.003);
@@ -46,24 +48,23 @@ function rebuild() {
   camera.userData.dist = hgt * 1.75 + 0.15;
   request();
 }
-
 function frame(now) {
   raf = 0;
-  if (!ws.open) return;
   if (spin) angle += 0.008;
   const L = camera.userData.look || new THREE.Vector3(0, 0.3, 0), d = camera.userData.dist || 2;
   camera.position.set(Math.sin(angle) * d, L.y + d * 0.16, Math.cos(angle) * d);
   camera.lookAt(L);
-  // Stepped idle "breathing", on twos like the map animation
-  if (model) model.userData.body.scale.y = 1 + Math.sin(Math.floor(now / 83) * 0.35) * 0.012;
+  if (model) model.userData.body.scale.y = 1 + Math.sin(Math.floor(now / 83) * 0.35) * 0.012;   // idle breathing, on twos
   renderer.render(scene, camera);
   request();
 }
-function request() { if (!raf && ws.open) raf = requestAnimationFrame(frame); }
+function request() { if (!raf) raf = requestAnimationFrame(frame); }
 
 // ── Controls ──
-function select(key, list) {
-  return `<label class="ws-f"><span>${key[0].toUpperCase() + key.slice(1)}</span><select data-k="${key}">${list.map(([v, l]) => `<option value="${v}" ${ws.style[key] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+function select(key) {
+  const list = FR.civGear(ws.civ)[key];
+  if (list.length < 2) return '';
+  return `<label class="ws-f"><span>${LABELS[key]}</span><select data-k="${key}">${list.map(([v, l]) => `<option value="${v}" ${ws.style[key] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
 }
 function renderControls() {
   const st = ws.style, shaped = SHAPED(ws.type);
@@ -71,12 +72,10 @@ function renderControls() {
   if (shaped) {
     h += `<div class="ws-sect">Shape</div>` + O.sliders.map(([k, l, mn, mx]) =>
       `<label class="ws-sl"><span>${l}</span><input type="range" data-k="${k}" min="${mn}" max="${mx}" step="0.01" value="${st[k]}"><b>${Math.round(st[k] * 100)}%</b></label>`).join('');
-    h += `<div class="ws-sect">Gear</div><div class="ws-grid">${select('helmet', O.helmet)}${select('shield', O.shield)}${select('weapon', O.weapon)}${select('armor', O.armor)}${select('beard', O.beard)}${select('cape', O.cape)}</div>`;
-  } else h += `<p class="muted small">Siege engines and ships take their colours from your civilization. Change the trim and metal below.</p>`;
+    h += `<div class="ws-sect">${FR.CIVS[ws.civ].name} gear</div><div class="ws-grid">${O.gear.map(select).join('')}</div>`;
+  } else h += `<p class="muted small">Siege engines and ships take their shape from the civilization. You can change their colours.</p>`;
   h += `<div class="ws-sect">Colours</div><div class="ws-colors">${O.colors.filter(([k]) => shaped ? (k !== 'horse' || U[ws.type].mounted) : ['primary', 'secondary', 'metal', 'shieldColor'].includes(k)).map(([k, l]) =>
     `<label class="ws-c"><input type="color" data-k="${k}" value="${st[k]}"><span>${l}</span></label>`).join('')}</div>`;
-  h += `<div class="ws-sect">Share your looks</div><p class="muted small">A share code holds every look you have saved. Paste it on another phone or send it to a friend.</p>
-    <div class="ws-grid"><button class="btn" id="ws-export">📋 Copy code</button><button class="btn" id="ws-import">📥 Load code</button></div>`;
   $('ws-controls').innerHTML = h;
 }
 function renderTabs() {
@@ -84,35 +83,59 @@ function renderTabs() {
   $('ws-units').innerHTML = FR.roster(ws.civ).map(k => `<button class="${k === ws.type ? 'on' : ''}" data-wtype="${k}">${U[k].icon} ${U[k].name}${U[k].civ ? ' ✦' : ''}</button>`).join('');
 }
 function load(civ, type) {
-  ws.civ = civ; ws.type = type; ws.style = FR.getStyle(civ, type); ws.dirty = false;
-  renderTabs(); renderControls(); rebuild(); status('');
+  ws.civ = civ; ws.type = type; ws.style = FR.getStyle(civ, type);
+  renderTabs(); renderControls(); rebuild();
 }
-function status(t) { $('ws-status').textContent = t; }
+function status(t, kind) { const el = $('ws-status'); el.textContent = t; el.className = kind || ''; }
+// Keep work-in-progress edits for every unit until they are saved
+const pending = new Map();
+function remember() { if (ws.dirty) pending.set(ws.civ + '/' + ws.type, ws.style); }
+function switchTo(civ, type) {
+  remember();
+  const p = pending.get(civ + '/' + type);
+  load(civ, type);
+  if (p) { ws.style = p; renderControls(); rebuild(); }
+  ws.dirty = !!p;
+  status(pending.size ? `${pending.size} unit${pending.size > 1 ? 's' : ''} with unsaved changes` : '');
+}
 
-$('workshop').addEventListener('click', e => {
+// ── Saving through the local designer helper ──
+async function saveAll() {
+  remember();
+  for (const [k, st] of pending) { const [civ, type] = k.split('/'); FR.setStyle(civ, type, st); }
+  const res = await fetch('/api/styles', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Frontier-Designer': '1' },
+    body: JSON.stringify(FR.allStyles()),
+  });
+  if (!res.ok) throw new Error((await res.text()) || res.status);
+  pending.clear(); ws.dirty = false;
+}
+async function detect() {
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+  try { ws.canSave = local && (await fetch('/api/ping', { headers: { 'X-Frontier-Designer': '1' } })).ok; } catch (e) { ws.canSave = false; }
+  $('ws-mode').innerHTML = ws.canSave
+    ? '✅ <b>Designer connected.</b> "Save to game" updates <code>js/unit-styles.js</code>. Commit and push to publish.'
+    : '🔒 <b>Preview only.</b> Unit looks can only be changed with the Frontier Designer on the owner\'s computer.';
+  $('ws-mode').className = 'ws-mode ' + (ws.canSave ? 'ok' : 'locked');
+  $('ws-save').disabled = $('ws-reset').disabled = !ws.canSave;
+}
+
+$('workshop').addEventListener('click', async e => {
   const c = e.target.closest('[data-wciv]'), t = e.target.closest('[data-wtype]'), b = e.target.closest('button');
-  if (c) { load(c.dataset.wciv, FR.roster(c.dataset.wciv)[0]); return; }
-  if (t) { load(ws.civ, t.dataset.wtype); return; }
+  if (c) { switchTo(c.dataset.wciv, FR.roster(c.dataset.wciv)[0]); return; }
+  if (t) { switchTo(ws.civ, t.dataset.wtype); return; }
   if (!b) return;
-  if (b.id === 'ws-close') FR.closeWorkshop();
-  else if (b.id === 'ws-save') {
-    FR.setStyle(ws.civ, ws.type, Object.assign({}, ws.style)); ws.dirty = false;
-    status(`Saved — every ${FR.CIVS[ws.civ].name} ${U[ws.type].name} now looks like this.`);
-    if (FR.view) FR.view.request();
-  } else if (b.id === 'ws-reset') {
-    FR.resetStyle(ws.civ, ws.type); load(ws.civ, ws.type); status('Back to the original look.');
-    if (FR.view) FR.view.request();
-  } else if (b.id === 'ws-spin') { spin = !spin; request(); }
-  else if (b.id === 'ws-export') {
-    const code = FR.exportStyles();
-    const done = () => status('Share code copied.');
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, () => prompt('Copy this share code:', code));
-    else prompt('Copy this share code:', code);
-  } else if (b.id === 'ws-import') {
-    const code = prompt('Paste a share code:');
-    if (code == null) return;
-    if (FR.importStyles(code)) { load(ws.civ, ws.type); status('Looks loaded.'); if (FR.view) FR.view.request(); }
-    else status('That code did not work. Check it was copied in full.');
+  if (b.id === 'ws-spin') { spin = !spin; request(); }
+  else if (b.id === 'ws-save' && ws.canSave) {
+    status('Saving…');
+    try { await saveAll(); status('Saved to the game code. Commit and push to publish it.', 'good'); }
+    catch (err) { status('Save failed: ' + err.message, 'bad'); }
+  } else if (b.id === 'ws-reset' && ws.canSave) {
+    pending.delete(ws.civ + '/' + ws.type);
+    FR.resetStyle(ws.civ, ws.type);
+    load(ws.civ, ws.type);
+    ws.dirty = true; remember();
+    status('Back to the original look. Press "Save to game" to keep it.');
   }
 });
 $('ws-controls').addEventListener('input', e => {
@@ -123,18 +146,12 @@ $('ws-controls').addEventListener('input', e => {
   ws.dirty = true; status('Unsaved changes');
   rebuild();
 });
+window.addEventListener('beforeunload', e => { remember(); if (pending.size && ws.canSave) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('resize', resize);
 
-FR.openWorkshop = function (civ) {
-  initGL();
-  $('workshop').classList.remove('hidden');
-  ws.open = true; spin = true;
-  resize();
-  load(FR.CIVS[civ] ? civ : 'romans', FR.roster(FR.CIVS[civ] ? civ : 'romans')[0]);
-};
-FR.closeWorkshop = function () {
-  if (ws.dirty && !confirm('Leave without saving your changes?')) return;
-  ws.open = false; $('workshop').classList.add('hidden');
-  if (FR.view) FR.view.request();
-};
-window.addEventListener('resize', () => { if (ws.open) { resize(); request(); } });
+initGL();
+resize();
+load('romans', FR.roster('romans')[0]);
+detect();
+FR.designer = { load, switchTo, status, saveAll, state: ws };
 })();

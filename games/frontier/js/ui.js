@@ -39,7 +39,7 @@ function toast(html, kind) {
 function clearSel() { ui.sel = -1; ui.selUnit = null; ui.selCity = false; }
 ui.onTap = function (i) {
   const s = ui.s;
-  if (!s || !$('workshop').classList.contains('hidden')) return;
+  if (!s) return;
   if (i < 0) { clearSel(); refresh(); return; }
   const me = s.human, sel = ui.selUnit && s.units.includes(ui.selUnit) ? ui.selUnit : null;
   if (myTurn() && sel && sel.owner === me) {
@@ -353,7 +353,6 @@ $('modal').addEventListener('click', e => {
   if (m === 'new') { closeModal(); showStart(); }
   if (m === 'help') helpModal();
   if (m === 'civs') civsModal();
-  if (m === 'workshop') { closeModal(); FR.openWorkshop(ui.s ? ui.s.players[ui.s.human].civ : opts.civ); }
   if (m === 'paint') { V.setPainterly(!V.painterly); menuModal(); }
 });
 
@@ -374,7 +373,6 @@ function techModal() {
   openModal(`<h2>🔬 Technology</h2><p class="muted small">You have 💰${s.players[me].gold}. Costs rise as your empire grows.${greek}</p>${tiers}`);
 }
 $('btn-tech').addEventListener('click', () => { if (ui.s) techModal(); });
-$('btn-workshop').addEventListener('click', () => FR.openWorkshop(ui.s ? ui.s.players[ui.s.human].civ : opts.civ));
 
 function helpModal() {
   openModal(`<h2>How to Play</h2><ul class="help">
@@ -397,7 +395,6 @@ function civsModal() {
 function menuModal() {
   openModal(`<h2>Menu</h2><div class="col">
     <button class="btn primary" data-m="resume">Resume</button>
-    <button class="btn" data-m="workshop">🎨 Unit Workshop</button>
     <button class="btn" data-m="paint">🖌️ Painted look: ${V.painterly ? 'On' : 'Off (faster)'}</button>
     <button class="btn" data-m="civs">Civilizations</button>
     <button class="btn" data-m="help">How to Play</button>
@@ -439,7 +436,6 @@ $('start').addEventListener('click', e => {
     const s = loadSave();
     if (s) startGame(s);
   } else if (id === 'btn-help-start') helpModal();
-  else if (id === 'btn-workshop-start') FR.openWorkshop(opts.civ);
 });
 
 function startGame(s) {

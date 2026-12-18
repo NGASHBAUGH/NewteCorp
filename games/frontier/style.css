@@ -240,3 +240,14 @@ canvas#map { position: fixed; inset: 0; width: 100%; height: 100%; display: bloc
   .ws-controls { flex: 1 1 45%; }
 }
 .ws-head .close { top: 0; right: 0; }
+
+/* Frontier Designer page */
+.ws-head { justify-content: space-between; gap: 10px; }
+.btn.small { min-height: 38px; padding: 0 14px; font-size: 14px; display: inline-flex; align-items: center; text-decoration: none; }
+.ws-mode { font-size: 13px; padding: 8px 12px; border-radius: 12px; line-height: 1.4; flex-shrink: 0; }
+.ws-mode.ok { background: rgba(92,214,139,.12); border: 1px solid rgba(92,214,139,.35); }
+.ws-mode.locked { background: rgba(255,179,71,.1); border: 1px solid rgba(255,179,71,.35); }
+#ws-status.good { color: var(--good); }
+#ws-status.bad { color: var(--bad); }
+.ws-foot .btn:disabled { opacity: .4; }
+a.btn { color: var(--text); }
