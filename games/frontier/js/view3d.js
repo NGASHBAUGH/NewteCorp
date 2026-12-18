@@ -26,7 +26,7 @@ if (V.debug) {
 // ── Renderer, scene, camera ──
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.info.autoReset = false;
-renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // r128 look: no output conversion   // reset once per frame so the counts cover the scene and the post pass
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // r128 look: no output conversion
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
@@ -46,21 +46,18 @@ scene.add(sun, sun.target);
 const rim = new THREE.DirectionalLight('#5fd3e0', 0.28 * LI);
 scene.add(rim, rim.target);
 
-const ocean = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), FR.toon('#2a6d9e'));
-ocean.rotation.x = -Math.PI / 2; ocean.position.y = 0.06; ocean.receiveShadow = true;
-scene.add(ocean);
-
 // ── Map geometry helpers ──
-const HEIGHT = { water: 0.08, plains: 0.28, forest: 0.3, hills: 0.4, mountain: 0.44 };
-const TCOL = { plains: '#9cbf55', forest: '#6f9e46', hills: '#bba771', mountain: '#a3a4b2', water: '#2f6fa8', shallow: '#4d93c4', fog: '#1d3349' };
-V.tilePos = (s, i) => { const col = i % s.W, row = (i / s.W) | 0; return [SQ3 * (col + 0.5 * (row & 1)), 1.5 * row]; };
-V.tileTop = (s, i, ex) => ex === false ? 0.5 : HEIGHT[s.tiles[i].t];
+const HEIGHT = FR.TILE_H;   // terrain heights (terrain.js)
+V.tilePos = FR.tileXZ;
+V.tileTop = (s, i, ex) => ex === false ? HEIGHT.fog : HEIGHT[s.tiles[i].t];
 const CORN = [];
 for (let k = 0; k < 6; k++) { const a = Math.PI / 180 * (60 * k - 30); CORN.push([Math.cos(a), Math.sin(a)]); }
 function thash(i) { let n = Math.imul(i + 1, 2654435761); n ^= n >>> 15; n = Math.imul(n, 2246822519); n ^= n >>> 13; return (n >>> 0) / 4294967296; }
 
-const prismGeo = new THREE.CylinderGeometry(0.955, 1.0, 1, 6, 1); prismGeo.translate(0, 0.5, 0);
-let tiles = null, staticGroup = null, sig = '', mapKey = '';
+// Invisible hex prisms, one per tile, used only for tap picking (instanceId = tile index)
+const prismGeo = new THREE.CylinderGeometry(1.0, 1.0, 1, 6, 1); prismGeo.translate(0, 0.5, 0);
+let tiles = null, staticGroup = null, sig = '', mapKey = '', props = null;
+const chunks = new Map();   // "cx,cz" -> { mesh, sig }
 const dummy = new THREE.Object3D(), tmpC = new THREE.Color();
 
 function signature(s) {
@@ -88,84 +85,62 @@ function instanced(geo, mat, list, shadow) {
   return m;
 }
 
+// Terrain chunks: re-meshed only when exploration or ownership changes inside them (or on their border)
+function syncChunks(s) {
+  const ex = s.players[s.human].explored, CH = FR.terrain.CHUNK;
+  const colors = s.players.map(p => new THREE.Color(p.color));
+  const tint = i => { const o = FR.terrOwner(s, i); return o >= 0 ? colors[o] : null; };
+  for (let cz = 0; cz * CH < s.H; cz++) for (let cx = 0; cx * CH < s.W; cx++) {
+    let cs = '';
+    for (let r = Math.max(0, cz * CH - 1); r < Math.min(s.H, cz * CH + CH + 1); r++)
+      for (let c = Math.max(0, cx * CH - 1); c < Math.min(s.W, cx * CH + CH + 1); c++) { const i = r * s.W + c; cs += ex[i] ? FR.terrOwner(s, i) + 1 : '.'; }
+    const key = cx + ',' + cz, old = chunks.get(key);
+    if (old && old.sig === cs) continue;
+    if (old && old.mesh) { scene.remove(old.mesh); old.mesh.geometry.dispose(); }
+    const geo = FR.terrain.buildChunk(s, ex, cx, cz, tint);
+    let mesh = null;
+    if (geo) { mesh = new THREE.Mesh(geo, FR.terrainMat()); mesh.receiveShadow = true; scene.add(mesh); }
+    chunks.set(key, { mesh, sig: cs });
+  }
+}
+
 function buildStatic(s) {
   const g = FR.geo(s.W, s.H), ex = s.players[s.human].explored;
-  if (staticGroup) { scene.remove(staticGroup); staticGroup.traverse(o => { if (o.isInstancedMesh || o.userData.ownGeo) o.geometry !== prismGeo && o.userData.ownGeo && o.geometry.dispose(); }); }
+  if (staticGroup) { scene.remove(staticGroup); staticGroup.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.userData.ownGeo) { o.geometry.dispose(); o.material.dispose(); } }); }
   staticGroup = new THREE.Group(); scene.add(staticGroup);
   const key = s.W + 'x' + s.H;
   if (!tiles || mapKey !== key) {
-    if (tiles) scene.remove(tiles);
-    tiles = new THREE.InstancedMesh(prismGeo, FR.toon('#ffffff'), g.N);
-    tiles.receiveShadow = true; tiles.castShadow = false; tiles.frustumCulled = false;
+    if (tiles) { scene.remove(tiles); tiles.dispose(); }
+    for (const c of chunks.values()) if (c.mesh) { scene.remove(c.mesh); c.mesh.geometry.dispose(); }
+    chunks.clear();
+    tiles = new THREE.InstancedMesh(prismGeo, new THREE.MeshBasicMaterial(), g.N);
+    tiles.visible = false; tiles.frustumCulled = false;   // raycasts still hit hidden meshes
     scene.add(tiles); mapKey = key;
-    for (let i = 0; i < g.N; i++) tiles.setColorAt(i, tmpC.set('#fff'));
   }
-  const trees = [], trunks = [], hills = [], mtn = [], snow = [], clouds = [], roads = [];
   for (let i = 0; i < g.N; i++) {
-    const T = s.tiles[i], [x, z] = V.tilePos(s, i), h = thash(i);
-    const seen = !!ex[i], top = seen ? HEIGHT[T.t] : 0.5;
-    dummy.position.set(x, 0, z); dummy.scale.set(1, top, 1); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+    const [x, z] = V.tilePos(s, i);
+    dummy.position.set(x, 0, z); dummy.scale.set(1, V.tileTop(s, i, !!ex[i]), 1); dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
     tiles.setMatrixAt(i, dummy.matrix);
-    let col = seen ? TCOL[T.t] : TCOL.fog;
-    if (seen && T.t === 'water' && g.nb[i].some(n => s.tiles[n].t !== 'water')) col = TCOL.shallow;
-    tmpC.set(col).multiplyScalar(seen ? 0.95 + h * 0.1 : 1);
-    const o = seen ? FR.terrOwner(s, i) : -1;
-    if (o >= 0 && T.t !== 'water') tmpC.lerp(new THREE.Color(s.players[o].color), 0.16);
-    tiles.setColorAt(i, tmpC);
-    if (!seen) {
-      clouds.push([x - 0.3 + h * 0.3, 0.62, z + 0.1, 0.55, 0.22, 0.45, 0, '#c8d5e2']);
-      clouds.push([x + 0.35, 0.66, z - 0.2 + h * 0.2, 0.45, 0.2, 0.4, 0, '#dbe4ee']);
-      continue;
-    }
-    if (T.city >= 0) continue;
-    if (T.t === 'forest') {
-      const n = h > 0.5 ? 4 : 3, spots = [[-0.58, 0.05], [0.56, -0.1], [-0.3, -0.55], [0.28, -0.6]];
-      for (let k = 0; k < n; k++) {
-        const sz = 0.75 + thash(i * 7 + k) * 0.4, px = x + spots[k][0], pz = z + spots[k][1];
-        if (T.res && k === 0) continue;
-        trunks.push([px, top, pz, 0.05, 0.14 * sz, 0.05]);
-        trees.push([px, top + 0.12 * sz, pz, 0.22 * sz, 0.5 * sz, 0.22 * sz, h * 6, thash(i + k) > 0.5 ? '#2f7d44' : '#3d9653']);
-      }
-    } else if (T.t === 'hills') {
-      hills.push([x - 0.25, top - 0.02, z + 0.1, 0.42, 0.22, 0.35, 0, '#bfa86d']);
-      hills.push([x + 0.3, top - 0.02, z - 0.2, 0.34, 0.17, 0.3, 0, '#b39c62']);
-    } else if (T.t === 'mountain') {
-      const sz = 0.85 + h * 0.3;
-      mtn.push([x, top, z, 0.62 * sz, 1.0 * sz, 0.62 * sz, h * 3, '#8d8f9e']);
-      snow.push([x, top + 0.68 * sz, z, 0.25 * sz, 0.34 * sz, 0.25 * sz, h * 3, '#f4f6fb']);
-    }
-    if (T.road || T.city >= 0) {
-      g.nbd[i].forEach((n, k) => {
-        if (n < 0 || !(s.tiles[n].road || s.tiles[n].city >= 0) || !ex[n]) return;
-        const [nx, nz] = V.tilePos(s, n), ang = Math.atan2(nx - x, nz - z);
-        roads.push([x + (nx - x) * 0.25, top + 0.012, z + (nz - z) * 0.25, 0.12, 0.02, 0.87, ang]);
-      });
-    }
   }
-  // Roads leaving city tiles
-  for (const c of s.cities) {
-    if (!ex[c.tile]) continue;
-    const [x, z] = V.tilePos(s, c.tile), top = HEIGHT[s.tiles[c.tile].t];
-    g.nbd[c.tile].forEach(n => {
-      if (n < 0 || !s.tiles[n].road || !ex[n]) return;
+  tiles.instanceMatrix.needsUpdate = true; tiles.computeBoundingSphere();
+  syncChunks(s);
+  props = FR.terrain.buildProps(s, ex, thash, FR.toon('#ffffff'));
+  props.meshes.forEach(m => staticGroup.add(m));
+  const roads = [];
+  for (let i = 0; i < g.N; i++) {
+    const T = s.tiles[i];
+    if (!ex[i] || !(T.road || T.city >= 0)) continue;
+    const [x, z] = V.tilePos(s, i), top = HEIGHT[T.t];
+    g.nbd[i].forEach(n => {
+      if (n < 0 || !(s.tiles[n].road || s.tiles[n].city >= 0) || !ex[n]) return;
+      if (T.city >= 0 && s.tiles[n].city >= 0) return;
       const [nx, nz] = V.tilePos(s, n);
-      roads.push([x + (nx - x) * 0.25, top + 0.012, z + (nz - z) * 0.25, 0.12, 0.02, 0.87, Math.atan2(nx - x, nz - z)]);
+      roads.push([x + (nx - x) * 0.25, top + 0.035, z + (nz - z) * 0.25, 0.12, 0.02, 0.87, Math.atan2(nx - x, nz - z)]);
     });
   }
-  tiles.instanceMatrix.needsUpdate = true; tiles.instanceColor.needsUpdate = true;
-  const add = m => { if (m) { m.userData.ownGeo = false; staticGroup.add(m); } };
-  const cone7 = FR._cone7 || (FR._cone7 = new THREE.ConeGeometry(1, 1, 7).translate(0, 0.5, 0));
-  const cyl6 = FR._cyl6 || (FR._cyl6 = new THREE.CylinderGeometry(1, 1, 1, 6).translate(0, 0.5, 0));
-  const hemi = FR._hemi || (FR._hemi = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2));
-  const sph = FR._sph || (FR._sph = new THREE.SphereGeometry(1, 10, 8));
   const box = FR._box || (FR._box = new THREE.BoxGeometry(1, 1, 1));
-  add(instanced(cone7, FR.toon('#ffffff'), trees));
-  add(instanced(cyl6, FR.toon('#5b4126'), trunks));
-  add(instanced(hemi, FR.toon('#ffffff'), hills));
-  add(instanced(cone7, FR.toon('#ffffff'), mtn));
-  add(instanced(cone7, FR.toon('#ffffff'), snow));
-  add(instanced(sph, FR.toon('#ffffff'), clouds, false));
-  add(instanced(box, FR.toon('#b38d5e'), roads, false));
+  const rm = instanced(box, FR.toon('#b38d5e'), roads, false);
+  if (rm) staticGroup.add(rm);
 
   // Resources, improvements, cities
   for (let i = 0; i < g.N; i++) {
@@ -196,7 +171,7 @@ function buildStatic(s) {
     if (!ex[i]) continue;
     const o = FR.terrOwner(s, i);
     if (o < 0) continue;
-    const [x, z] = V.tilePos(s, i), y = HEIGHT[s.tiles[i].t] + 0.02;
+    const [x, z] = V.tilePos(s, i), y = HEIGHT[s.tiles[i].t] + 0.025;
     tmpC.set(s.players[o].color);
     for (let k = 0; k < 6; k++) {
       const n = g.nbd[i][k];
@@ -483,7 +458,10 @@ V.whenRendered = f => { renderedCbs.push(f); V.request(); };
 V.bench = (n, panStep) => {
   const gl = renderer.getContext(), px = new Uint8Array(4), times = [];
   const t0x = cam.target.x;
-  sig = ''; frame();   // time one full static rebuild too
+  for (const c of chunks.values()) c.sig = 'x';
+  sig = ''; frame();   // time one full rebuild, terrain chunks included
+  const fullMs = V.stats.staticMs;
+  sig = ''; frame();   // and a typical turn rebuild (chunks unchanged)
   for (let k = 0; k < n; k++) {
     cam.target.x = t0x + Math.sin(k / n * Math.PI * 2) * (panStep || 3);
     const t = performance.now();
@@ -494,7 +472,7 @@ V.bench = (n, panStep) => {
   cam.target.x = t0x; frame();
   times.sort((a, b) => a - b);
   const avg = times.reduce((a, b) => a + b, 0) / n;
-  return { frames: n, avgMs: +avg.toFixed(2), p95Ms: +times[Math.floor(n * 0.95)].toFixed(2), maxMs: +times[n - 1].toFixed(2), calls: V.stats.calls, tris: V.stats.tris, staticMs: +V.stats.staticMs.toFixed(2), units: unitModels.size, pixelRatio: renderer.getPixelRatio(), painterly: V.painterly };
+  return { frames: n, avgMs: +avg.toFixed(2), p95Ms: +times[Math.floor(n * 0.95)].toFixed(2), maxMs: +times[n - 1].toFixed(2), calls: V.stats.calls, tris: V.stats.tris, staticMs: +V.stats.staticMs.toFixed(2), fullRebuildMs: +fullMs.toFixed(2), units: unitModels.size, pixelRatio: renderer.getPixelRatio(), painterly: V.painterly };
 };
 V.request = () => { if (!V.raf) V.raf = requestAnimationFrame(frame); };
 V.invalidate = () => { sig = ''; V.request(); };
@@ -515,8 +493,11 @@ function pick(sx, sy) {
   const hu = ray.intersectObjects(models, true)[0];
   if (hu) { let o = hu.object; while (o && o.userData.tile === undefined) o = o.parent; if (o) return o.userData.tile; }
   const ht = ray.intersectObject(tiles)[0];
+  const hp = props && props.peaks ? ray.intersectObject(props.peaks)[0] : null;   // tapping a peak selects its mountain
+  if (hp && (!ht || hp.distance < ht.distance)) return props.peakTiles[hp.instanceId];
   return ht ? ht.instanceId : -1;
 }
+V.pick = pick;   // test hook
 const ptrs = new Map();
 let pan = null, pinch = null, dragged = false;
 function worldPerPixel() { return 2 * cam.dist * Math.tan(camera.fov * Math.PI / 360) / V.h; }
